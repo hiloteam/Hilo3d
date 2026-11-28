@@ -62,7 +62,7 @@ motion，并继续经过相同 history-depth 阈值检查。已有 geometry 但 
 
 Authored reactivity 使用同一 render pass 的 single-sample `r8unorm` location 1：`0` 保留正常history
 policy，`1` 完全拒绝 history，中间值线性抑制。ordinary built-in motion shader 从
-`MaterialBlock.u_temporalReactiveFactor` 读取；Clustered fused prepass 从 `builtin-pbr-storage-v4`
+`MaterialBlock.u_temporalReactiveFactor` 读取；Clustered fused prepass 从 `builtin-pbr-storage-v5`
 surface record 的第三个 vec4 W 分量读取。目标先清零，因此不声明第二输出的 custom motion
 shader 保持非 reactive；custom shader 可在 `HILO_TEMPORAL_REACTIVE_MASK` 变体中显式写location 1。
 

@@ -4,13 +4,26 @@ This separate versioned protocol measures the current shared renderer, Render Gr
 not change the immutable [RHI baseline](../rhi/README.md), restore a retired renderer, or
 automatically enroll a performance budget.
 
-The three fixed workloads use a 960 × 600 offscreen target and twelve colored boxes:
+All workloads render to a 960 × 600 offscreen target. The first three draw twelve colored boxes.
 
 - `default`: the default Forward pipeline.
 - `postprocess`: HDR Forward, Bloom and Color Uber, with dithering disabled.
 - `custom`: the same effects plus sixteen public fullscreen continuation passes. These identity
   passes isolate custom-SRP recording and transient pressure; they are not sixteen different
   artistic effects.
+
+Four scene workloads use the same orthographic 8 × 8 grid and submit 64 draws per frame.
+
+| Workload               | Work per frame                                                                                                                                                        | What to compare                                                                                                             |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `material-cutoffs`     | Swap adjacent meshes between 64 prebuilt unlit PBR mask materials. Their cutoffs straddle a base alpha of 0.5, so 32 boxes survive and the visible columns alternate. | CPU preparation and cumulative native pipeline/program creations for numeric material variants.                             |
+| `shared-wireframe`     | Draw 32 red solid boxes and 32 green wireframe boxes from one indexed box geometry.                                                                                   | CPU preparation, allocation and GPU pass time with both index topologies in use.                                            |
+| `renderer-list`        | Cull the grid once, record one renderer list and draw it to the output.                                                                                               | Control for `renderer-list-culled`.                                                                                         |
+| `renderer-list-culled` | Use the same cull and output, and record eight additional 64-mesh lists into unconsumed graph textures.                                                               | Extra recording, compilation and allocation cost with identical pixels, one executed pass and zero transient backing bytes. |
+
+The scene fixtures check each cell after readback. The collector also verifies both mask phases
+outside the timed frames. The browser tests require identical control and culled output on each
+backend. Pipeline and program counters include setup and warmup and are cumulative for the device.
 
 Each capture uses three fresh Chromium processes, 64 warmup frames and 120 measured frames per
 round. Every frame renders real geometry, submits and waits for completion. Synchronous CPU work,
@@ -30,6 +43,20 @@ named frame boundary count. Async completion and pixel readback do not count.
 ## Commands
 
 ```sh
+# List all workload IDs without launching a browser.
+npm run benchmark:srp:collect -- --list
+
+# On macOS, measure the four scenes on the local GPU. Use webgl2 to repeat on WebGL2.
+(
+  set -e
+  backend=webgpu
+  run_dir="reports/srp/$(date +%Y%m%d-%H%M%S)/$backend"
+  for workload in material-cutoffs shared-wireframe renderer-list renderer-list-culled; do
+    npm run benchmark:srp:collect -- --native --backend="$backend" --workload="$workload" \
+      --output="$run_dir/$workload.json"
+  done
+)
+
 # Local diagnostic; dirty trees are recorded, never presented as enrolled evidence.
 npm run benchmark:srp:collect -- --native --backend=webgpu --workload=custom --output=reports/srp/custom.json
 npm run benchmark:srp:collect -- --native --backend=webgl2 --workload=custom --output=reports/srp/custom-webgl2.json
@@ -53,6 +80,11 @@ same-commit evidence and noisy CPU round medians. `--diagnostic` on the comparis
 local dirty/same-commit captures, while retaining workload/rig/pixel checks. It never upgrades
 diagnostics to evidence. Independent review, accepted budgets and immutable retention remain
 separate decisions; no command here freezes or replaces a baseline.
+
+Round summaries include CPU and GPU pass timing median and p95 in milliseconds. The comparison
+command uses the median of the round medians. A GPU timer unavailable throughout a capture is
+reported as `null`. Reports from before the scene workload extension have a different protocol
+digest. To measure an engine change, use the same benchmark sources on both revisions.
 
 ## STRATA pressure observations
 

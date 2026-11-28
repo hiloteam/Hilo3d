@@ -13,6 +13,7 @@ import {
 import type { ForwardRenderPipelineFeature } from '../../../src/render/pipeline/ForwardRenderPipeline';
 import { PresentRenderPass } from '../../../src/render/pipeline/passes/FullscreenRenderPass';
 import { PostProcessRenderPipelineFactory } from '../../../src/render/postprocessing/PostProcessRenderPipeline';
+import { createSRPSceneWorkload } from './srp-scene-workloads';
 import {
     SRP_PROTOCOL,
     type SRPBackend,
@@ -21,7 +22,24 @@ import {
     type SRPWorkload
 } from '../../../benchmarks/srp/contract';
 
-/** Real scene + HDR bloom/grading + bounded custom fullscreen continuations. */
+function createBoxScene(): Node {
+    const scene = new Node();
+    const geometry = new BoxGeometry();
+    for (let i = 0; i < 12; i++) {
+        const mesh = new Mesh({
+            geometry,
+            material: new BasicMaterial({
+                lightType: 'NONE',
+                diffuse: new Color(0.3 + (i % 3) * 0.5, 0.2 + (i % 4) * 0.3, 0.4)
+            })
+        });
+        mesh.setPosition(((i % 4) - 1.5) * 1.2, (Math.floor(i / 4) - 1) * 1.2, -(i % 3) * 0.2);
+        scene.addChild(mesh);
+    }
+    return scene;
+}
+
+/** Render the selected workload through the production shared renderer and graph. */
 export async function createSRPFixture(
     backend: SRPBackend,
     workload: SRPWorkload,
@@ -30,6 +48,10 @@ export async function createSRPFixture(
     const canvas = document.createElement('canvas');
     document.body.append(canvas);
     const diagnostics = registerRendererDiagnostics(canvas);
+    const grid =
+        workload === 'default' || workload === 'postprocess' || workload === 'custom'
+            ? undefined
+            : createSRPSceneWorkload(workload);
     const feature: ForwardRenderPipelineFeature = {
         name: 'SRP continuation workload',
         injectionPoint: 'before-output',
@@ -69,6 +91,15 @@ export async function createSRPFixture(
             };
         }
     };
+    const pipeline =
+        workload === 'postprocess' || workload === 'custom'
+            ? new PostProcessRenderPipelineFactory({
+                  opaqueTexture: false,
+                  bloom: { intensity: 0.3 },
+                  colorUber: { dithering: false },
+                  features: workload === 'custom' ? [feature] : []
+              })
+            : grid?.pipeline;
     const renderer = await Renderer.create({
         backend,
         domElement: canvas,
@@ -79,42 +110,23 @@ export async function createSRPFixture(
         ...(backend === 'webgpu' && native
             ? { forceFallbackAdapter: false, requiredFeatures: ['timestamp-query' as const] }
             : {}),
-        ...(workload === 'default'
-            ? {}
-            : {
-                  renderPipeline: new PostProcessRenderPipelineFactory({
-                      opaqueTexture: false,
-                      bloom: { intensity: 0.3 },
-                      colorUber: { dithering: false },
-                      features: workload === 'custom' ? [feature] : []
-                  })
-              })
+        ...(pipeline ? { renderPipeline: pipeline } : {})
     });
     const target = renderer.createRenderTarget({
         width: SRP_PROTOCOL.width,
         height: SRP_PROTOCOL.height,
         colorAttachments: [{ format: 'rgba8unorm' }]
     });
-    const scene = new Node();
-    const geometry = new BoxGeometry();
-    for (let i = 0; i < 12; i++) {
-        const mesh = new Mesh({
-            geometry,
-            material: new BasicMaterial({
-                lightType: 'NONE',
-                diffuse: new Color(0.3 + (i % 3) * 0.5, 0.2 + (i % 4) * 0.3, 0.4)
-            })
-        });
-        mesh.setPosition(((i % 4) - 1.5) * 1.2, (Math.floor(i / 4) - 1) * 1.2, -(i % 3) * 0.2);
-        scene.addChild(mesh);
-    }
-    const camera = new PerspectiveCamera({
-        aspect: SRP_PROTOCOL.width / SRP_PROTOCOL.height,
-        near: 0.1,
-        far: 100
-    });
-    camera.setPosition(0, 0, 7);
+    const scene = grid?.scene ?? createBoxScene();
+    const camera =
+        grid?.camera ??
+        new PerspectiveCamera({
+            aspect: SRP_PROTOCOL.width / SRP_PROTOCOL.height,
+            near: 0.1,
+            far: 100
+        }).setPosition(0, 0, 7);
     function renderSRPAllocationFrame(): void {
+        grid?.advance?.();
         renderer.renderToTarget(target, scene, camera);
     }
     const render = renderSRPAllocationFrame;
@@ -149,6 +161,7 @@ export async function createSRPFixture(
             }
             const timeline = snapshot.renderGraph;
             if (timeline === null) throw new Error('SRP timeline missing');
+            grid?.checkFrame(timeline, snapshot.frame.draws);
             const gpuPassMs =
                 timeline.gpuStatus === 'ready'
                     ? timeline.passes.reduce((sum, pass) => {
@@ -170,11 +183,14 @@ export async function createSRPFixture(
                 draws: snapshot.frame.draws,
                 commands: snapshot.frame.commands,
                 passes: snapshot.frame.passes,
-                submissions: snapshot.frame.submissions
+                submissions: snapshot.frame.submissions,
+                nativePipelinesCreated: snapshot.nativeObjects.pipeline.created,
+                nativeProgramsCreated: snapshot.nativeObjects.program.created
             };
         },
         async pixels(): Promise<{ sha256: string; range: number }> {
             const pixels = (await target.readColorAttachment()).data;
+            grid?.checkPixels(pixels);
             const range = srpSpatialPixelRange(pixels);
             const hash = await crypto.subtle.digest('SHA-256', new Uint8Array(pixels));
             return {

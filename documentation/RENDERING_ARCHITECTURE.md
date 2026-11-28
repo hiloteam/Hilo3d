@@ -216,6 +216,10 @@ Pass。后处理、显式 Present、离屏渲染和 Readback 也通过同一 Ren
 
 相关代码：[`SharedRendererDriver.ts`](../src/render/internal/SharedRendererDriver.ts)、[`RenderGraphFramePlan.ts`](../src/render/RenderGraphFramePlan.ts)、[`RenderList.ts`](../src/render/RenderList.ts)、[`MeshDrawListPlanner.ts`](../src/render/renderer/MeshDrawListPlanner.ts)、[`ForwardRenderer.ts`](../src/render/renderer/ForwardRenderer.ts)。
 
+GPU Scene 的已提交对象记录保存实际世界矩阵、材质桶和可见层。静止对象可参与 previous-frame
+Hi-Z。移动刚体或改变其可见层时，共享前端把旧包围体投影到 32×32 的屏幕分块，普通物体和 meshlet 剔除都跳过与受影响区域相交的深度查询。相机切换、删除或无法证明旧边界时保守失效整帧历史。刚体几何按源流和 vertex/index 用途共享分配与恢复配方。零局部光帧仅写空的有效 cluster
+grid 和统计，有光时 prefix finalize 初始化实际分配的 index 范围。
+
 ### 1.2.1 材质前端与语义 Pass
 
 `PBRMaterial.decals` 在同一 surface
@@ -280,7 +284,7 @@ identity 去重，保留公共 `materialId` 并分配按 family/layout 分类的
 handle；`MaterialInstance.revision` 驱动 record 重打包，相邻 dirty record 合并上传。staged
 revision 和 texture-slot dirtiness 只在成功 submission 后提交，失败帧重试；renderer-owned
 `cpu-shadow` buffer 在 device recovery 后重建而不替换材质或 handle identity。首个
-`builtin-pbr-storage-v4` record 由 GPU Scene 与 clustered indirect draw 共享；除 surface
+`builtin-pbr-storage-v5` record 由 GPU Scene 与 clustered indirect draw 共享；除 surface
 scalar 外，它为 compact record 支持的 8 个基础 PBR texture slot 保存独立 UV matrix、UV
 set、encoding、presence 与 channel mapping，并在 surface record 的保留分量保存 authored reactive
 factor。该布局不是 portable UBO 的全部 28 槽；精确集合与 704-byte 大小见

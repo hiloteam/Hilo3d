@@ -271,6 +271,48 @@ describe('StorageBufferResourceCache', () => {
         backend.destroy();
     });
 
+    it('preserves GPU-authored gaps across disjoint CPU patches and a discarded frame', async () => {
+        const backend = new FakeWebGPURHIBackend();
+        const device = backend.createDevice();
+        const registry = new ResourceRegistry(device);
+        const cache = new StorageBufferResourceCache(registry);
+        const frame = new RenderGraphFrame();
+        const source = storageBuffer('mixed ownership');
+        runCacheFrame(frame, device, 1, cache, () => {
+            cache.prepare(source);
+            cache.stageGPUWrite(source);
+        });
+        await complete(backend);
+        const handle = cache.getCachedHandle(source);
+        if (handle === null) throw new Error('Expected a resident storage buffer');
+        const native = registry.resolve(handle) as FakeRHIBuffer;
+        native.writeBytes(0, new Uint8Array(new Uint32Array([10, 20, 30, 40]).buffer));
+        source.write(12, new Uint32Array([44]));
+        source.write(0, new Uint32Array([11]));
+        expect(() =>
+            runCacheFrame(frame, device, 2, cache, () => {
+                cache.prepare(source);
+                throw new Error('discard patches');
+            })
+        ).toThrow('discard patches');
+        backend.resetExecutionLog();
+        runCacheFrame(frame, device, 3, cache, () => {
+            cache.prepare(source);
+        });
+        await complete(backend);
+        expect(new Uint32Array(native.snapshotBytes().buffer)).toEqual(
+            new Uint32Array([11, 20, 30, 44])
+        );
+        expect(backend.executionLog.filter(value => value.startsWith('write-buffer:'))).toEqual([
+            `write-buffer:${String(native.id)}:0:4`,
+            `write-buffer:${String(native.id)}:12:4`
+        ]);
+        cache.destroy();
+        frame.destroy();
+        registry.destroy();
+        backend.destroy();
+    });
+
     it('coalesces many post-GPU CPU writes without restoring the whole CPU shadow', async () => {
         const backend = new FakeWebGPURHIBackend();
         const device = backend.createDevice();

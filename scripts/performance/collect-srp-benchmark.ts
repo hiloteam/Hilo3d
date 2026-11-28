@@ -8,11 +8,17 @@ import { chromium } from 'playwright';
 import { createServer } from 'vite';
 import {
     SRP_PROTOCOL,
+    SRP_WORKLOADS,
+    isSRPWorkload,
     type SRPBackend,
     type SRPWorkload,
     type SRPFrameSample
 } from '../../benchmarks/srp/contract';
-import { srpAllocationBytes, summarizeSRPSamples } from '../../benchmarks/srp/statistics';
+import {
+    srpAllocationBytes,
+    summarizeSRPGpuSamples,
+    summarizeSRPSamples
+} from '../../benchmarks/srp/statistics';
 import { auditedRHIBenchmarkCommit } from './collect-rhi-benchmark';
 import {
     assertRHIPhase0Preflight,
@@ -52,6 +58,7 @@ async function sourceDigest(): Promise<string> {
             'src',
             'benchmarks/srp',
             'test/performance/fixtures/srp-production.ts',
+            'test/performance/fixtures/srp-scene-workloads.ts',
             'test/performance/fixtures/srp-entry.ts',
             'test/performance/srp.html',
             'scripts/performance',
@@ -76,6 +83,7 @@ async function protocolDigest(): Promise<string> {
         'test/performance/srp.html',
         'test/performance/fixtures/srp-entry.ts',
         'test/performance/fixtures/srp-production.ts',
+        'test/performance/fixtures/srp-scene-workloads.ts',
         'scripts/performance/collect-srp-benchmark.ts'
     ];
     const hashes = await Promise.all(
@@ -86,6 +94,10 @@ async function protocolDigest(): Promise<string> {
 
 async function main(): Promise<void> {
     const args = process.argv.slice(2);
+    if (args.includes('--list')) {
+        process.stdout.write(`${SRP_WORKLOADS.join('\n')}\n`);
+        return;
+    }
     const option = (name: string, fallback: string): string =>
         args.find(arg => arg.startsWith(`--${name}=`))?.slice(name.length + 3) ?? fallback;
     const output = resolve(root, option('output', 'reports/srp/candidate.json'));
@@ -94,8 +106,8 @@ async function main(): Promise<void> {
     const backend = option('backend', 'webgpu');
     const workload = option('workload', 'custom');
     if (backend !== 'webgpu' && backend !== 'webgl2') throw new Error('Invalid backend');
-    if (workload !== 'default' && workload !== 'postprocess' && workload !== 'custom')
-        throw new Error('Invalid workload');
+    if (!isSRPWorkload(workload))
+        throw new Error('Invalid workload. Use --list to see available workloads.');
     const candidate = args.includes('--candidate');
     const native = args.includes('--native') || candidate;
     const audit = async (): Promise<Awaited<ReturnType<typeof assertRHIPhase0Preflight>>> =>
@@ -144,7 +156,7 @@ async function main(): Promise<void> {
         samples: SRPFrameSample[];
         allocations: { bytes: number; profile: unknown }[];
         pixels: { sha256: string; range: number };
-        summary: Record<string, ReturnType<typeof summarizeSRPSamples>>;
+        summary: Record<string, ReturnType<typeof summarizeSRPSamples> | null>;
     }[] = [];
     try {
         await server.listen();
@@ -228,11 +240,18 @@ async function main(): Promise<void> {
                     });
                     if (i >= 7) allocations.push({ bytes: srpAllocationBytes(profile), profile });
                 }
-                const pixels = await page.evaluate(async () =>
-                    window.__HILO3D_SRP_BENCHMARK__?.pixels()
-                );
+                const pixels = await page.evaluate(async selected => {
+                    const fixture = window.__HILO3D_SRP_BENCHMARK__;
+                    if (!fixture) throw new Error('Missing SRP fixture');
+                    const captured = await fixture.pixels();
+                    if (selected === 'material-cutoffs') {
+                        fixture.render();
+                        if ((await fixture.pixels()).sha256 === captured.sha256)
+                            throw new Error('Swapping masked materials did not change the grid');
+                    }
+                    return captured;
+                }, workload);
                 if (
-                    !pixels ||
                     pixels.range < 16 ||
                     samples.some(sample => sample.draws < 1 || sample.submissions !== 1)
                 )
@@ -249,7 +268,18 @@ async function main(): Promise<void> {
                     pixels,
                     summary: {
                         cpuMs: summarizeSRPSamples(samples.map(s => s.cpuMs)),
+                        recordMs: summarizeSRPSamples(samples.map(s => s.recordMs)),
                         compileMs: summarizeSRPSamples(samples.map(s => s.compileMs)),
+                        prepareMs: summarizeSRPSamples(samples.map(s => s.prepareMs)),
+                        executeMs: summarizeSRPSamples(samples.map(s => s.executeMs)),
+                        gpuPassMs: summarizeSRPGpuSamples(samples.map(s => s.gpuPassMs)),
+                        draws: summarizeSRPSamples(samples.map(s => s.draws)),
+                        nativePipelinesCreated: summarizeSRPSamples(
+                            samples.map(s => s.nativePipelinesCreated)
+                        ),
+                        nativeProgramsCreated: summarizeSRPSamples(
+                            samples.map(s => s.nativeProgramsCreated)
+                        ),
                         physicalBytes: summarizeSRPSamples(samples.map(s => s.physicalBytes)),
                         allocationBytes: summarizeSRPSamples(allocations.map(s => s.bytes))
                     }

@@ -36,6 +36,11 @@ const MESH_HEADER_SNAPSHOT_LIMIT = 4;
 const trackedHeaderVariantKeys = new Map<string, true>();
 const trackedShaderVariants = new Map<string, Shader>();
 let meshHeaderSnapshots = new WeakMap<Mesh, HeaderVariantSnapshot[]>();
+// Bounded per-instance lookup. The shared collision-safe cache remains authoritative on eviction.
+const materialShaders = new WeakMap<
+    Material,
+    { header: string; precision: string; role: MaterialPassRole; shader: Shader }[]
+>();
 const rendererHeaderCache = new WeakMap<ShaderPrecisionProvider, RendererHeaderSnapshot>();
 const CUSTOM_OPTION_PREFIX = 'HILO_CUSTOM_OPTION_';
 const DEFAULT_COMMON_HEADER = `
@@ -170,6 +175,7 @@ class Shader {
     readonly className = 'Shader';
     readonly id: string;
     private _isDestroyed = false;
+    private readonly numericId: number | null;
     private _variantKey: string | null = null;
     /**
      * vs 顶点代码
@@ -516,7 +522,7 @@ class Shader {
             header += '#define HILO_INSTANCED 1\n';
         }
         const shaderFamily = material.definition.family;
-        const key = `${material.definition.id}:${shaderFamily}:${role}:${isUseInstance ? 'instanced' : 'single'}`;
+        const key = `${shaderFamily}:${role}`;
         const vs = basicVertCode;
         const fs =
             shaderFamily === 'pbr'
@@ -525,6 +531,23 @@ class Shader {
                   ? geometryFragCode
                   : basicFragCode;
         const commonHeader = this.getRendererHeader(renderer);
+        let recent = materialShaders.get(material);
+        if (recent) {
+            for (const entry of recent) {
+                const cachedKey = entry.shader._variantKey;
+                if (
+                    entry.header === header &&
+                    entry.precision === commonHeader &&
+                    entry.role === role &&
+                    cachedKey !== null &&
+                    cache.get(cachedKey) === entry.shader
+                ) {
+                    this.trackShaderVariant(cachedKey, entry.shader);
+                    Reflect.set(material, '_shaderNumId', entry.shader.numericId);
+                    return entry.shader;
+                }
+            }
+        }
         const variantValues: VariantHashValue[] = [key, commonHeader, header, true, vs, fs];
         const hashedValues: VariantHashValue[] = [
             key,
@@ -546,10 +569,13 @@ class Shader {
             cache.add(variantKey, shader);
         }
         this.trackShaderVariant(variantKey, shader);
-        const shaderNumId = this.getNumericId(shader);
-        if (shaderNumId !== null) {
-            Reflect.set(material, '_shaderNumId', shaderNumId);
+        if (!recent) {
+            recent = [];
+            materialShaders.set(material, recent);
         }
+        if (recent.length === 8) recent.shift();
+        recent.push({ header, precision: commonHeader, role, shader });
+        Reflect.set(material, '_shaderNumId', shader.numericId);
         return shader;
     }
     private static getNumericId(obj: Shader): number | null {
@@ -642,6 +668,7 @@ class Shader {
      */
     constructor(params: ShaderParameters = {}) {
         this.id = math.generateUUID(this.className);
+        this.numericId = Shader.getNumericId(this);
         Object.assign(this, params);
     }
     /**

@@ -324,7 +324,10 @@ export interface RGExecutionResult {
 export interface RGExecutionOptions {
     readonly frameIndex?: number;
     readonly diagnostics?: RHIFrameDiagnostics;
-    readonly prePassCommands?: { flush(context: RHICommandContext): void };
+    readonly prePassCommands?: {
+        validate?(device: RHIDevice): void;
+        flush(context: RHICommandContext): void;
+    };
     /** @internal Validate frame transactions after all callbacks and before queue submission. */
     readonly preSubmitCommands?: { validateSubmission(device: RHIDevice): void };
     /** @internal Frame-owner cancellation gate checked before submission and between callbacks. */
@@ -678,6 +681,7 @@ export class RenderGraphExecutor {
                 this.throwIfUnavailable(options);
             }
             prepareContext.setPass(null);
+            options.prePassCommands?.validate?.(device);
             this.throwIfUnavailable(options);
             gpuProfile = timeline === undefined ? null : this.#gpuProfiler.begin(device, timeline);
             if (timeline !== undefined) {

@@ -1,8 +1,11 @@
+import type { StorageGraphicsScenePipelineWarmup } from '../pipeline/RenderPipeline';
+import type { CameraDepthMode } from '../../camera/Camera';
+import type { SceneDrawView } from '../internal/SceneDrawView';
 import type Mesh from '../../core/Mesh';
-import { LINES, LINE_STRIP, TRIANGLE_STRIP } from '../../constants/webgl';
+import { LINES, LINE_STRIP, TRIANGLES, TRIANGLE_STRIP } from '../../constants/webgl';
 import Skeleton from '../../core/Skeleton';
 import SkinnedMesh from '../../core/SkinnedMesh';
-import type Geometry from '../../geometry/Geometry';
+import { createWireframeIndexArray, type default as Geometry } from '../../geometry/Geometry';
 import GeometryData from '../../geometry/GeometryData';
 import MorphGeometry from '../../geometry/MorphGeometry';
 import LightManager from '../../light/LightManager';
@@ -523,6 +526,10 @@ export class MeshDrawProcessor {
     #pendingBindingPlan: Readonly<PipelineResourceRecord['bindingPlan']> | null = null;
     #pendingDeferredBindGroup = -1;
     readonly #pendingVertexBuffers: (RHIBuffer | null)[];
+    readonly #wireframeIndices = new WeakMap<
+        Geometry,
+        { source: GeometryData; revision: number; lines: GeometryData }
+    >();
     #pendingVertexBufferCount = 0;
     #pendingIndexBuffer: RHIBuffer | null = null;
     #pendingIndexFormat: RHIIndexFormat = 'uint16';
@@ -745,8 +752,10 @@ export class MeshDrawProcessor {
         applicationFrame: boolean,
         uploads?: RHIUploadBatch
     ): void {
-        context.lightManager.updateInfo(context.camera);
-        refreshShadowAtlasSceneBinding(context.lightManager);
+        if (!context.lightingCaptured) {
+            context.lightManager.updateInfo(context.camera);
+            refreshShadowAtlasSceneBinding(context.lightManager);
+        }
         this.#validatedLightingFrame = -1;
         this.#validatedLightManager = null;
         this.#hasShadowSamplerDependency = false;
@@ -787,11 +796,11 @@ export class MeshDrawProcessor {
         this.validateLighting(mesh, material, context);
         this.validateDeformation(mesh, geometry);
         geometry.normalizePrimitiveTopology();
-        if (materialState.wireframe && geometry.mode !== LINES) geometry.convertToLinesMode();
-        mapRHIPrimitiveTopology(geometry.mode);
-        const indices = geometry.indices;
+        const primitiveMode = materialState.wireframe ? LINES : geometry.mode;
+        mapRHIPrimitiveTopology(primitiveMode);
+        const indices = this.drawIndices(geometry, materialState.wireframe);
         const primitiveRestart =
-            indices !== null && (geometry.mode === LINE_STRIP || geometry.mode === TRIANGLE_STRIP);
+            indices !== null && (primitiveMode === LINE_STRIP || primitiveMode === TRIANGLE_STRIP);
         const indexFormat = indices ? mapPortableRHIIndexFormat(indices) : 'uint16';
         const stripIndexFormat = primitiveRestart ? indexFormat : undefined;
 
@@ -839,7 +848,7 @@ export class MeshDrawProcessor {
             materialState,
             target,
             fragmentOutputMode,
-            geometry.mode,
+            primitiveMode,
             stripIndexFormat,
             numericDepthSamplerMask,
             context.camera.depthMode
@@ -953,6 +962,44 @@ export class MeshDrawProcessor {
         return prepared;
     }
 
+    /** Realize the same cached PSO used by a live scene draw, without preparing its bindings. */
+    warmupScenePipeline(
+        pipelines: GPUDrivenPipelineResourceCache,
+        request: Readonly<StorageGraphicsScenePipelineWarmup>,
+        depthMode: CameraDepthMode
+    ): void {
+        const { mesh, shader } = request;
+        const { material, geometry } = mesh;
+        if (!material || !geometry || mesh.isDestroyed)
+            throw new TypeError(
+                'Scene pipeline warmup requires a live mesh with geometry and material'
+            );
+        const role = request.role ?? 'forward';
+        const state = requireMaterialPassState(material, role);
+        const target = {
+            colorFormats: request.colorFormats,
+            depthStencilFormat: request.depthStencilFormat,
+            sampleCount: request.sampleCount ?? 1
+        };
+        validateMaterialPassTarget(role, target);
+        geometry.normalizePrimitiveTopology();
+        const mode = state.wireframe ? LINES : geometry.mode;
+        const compiled = pipelines.resolveCompiledShader(shader);
+        const vertex = this.vertexInputs.compile(
+            compiled.metadata.vertexInputs,
+            mesh,
+            material,
+            this.registry.deviceCapabilities,
+            this.#programBindingInfo,
+            true
+        );
+        const strip =
+            geometry.indices && (mode === TRIANGLE_STRIP || mode === LINE_STRIP)
+                ? mapPortableRHIIndexFormat(geometry.indices)
+                : undefined;
+        pipelines.prepareScene(shader, state, vertex.vertexBuffers, target, mode, strip, depthMode);
+    }
+
     /**
      * Prepare one ordinary renderer-list mesh with an explicit storage-aware scene shader.
      *
@@ -1007,11 +1054,11 @@ export class MeshDrawProcessor {
         this.validateSceneStorageShader(shader);
         this.validateDeformation(mesh, geometry);
         geometry.normalizePrimitiveTopology();
-        if (materialState.wireframe && geometry.mode !== LINES) geometry.convertToLinesMode();
-        mapRHIPrimitiveTopology(geometry.mode);
-        const indices = geometry.indices;
+        const primitiveMode = materialState.wireframe ? LINES : geometry.mode;
+        mapRHIPrimitiveTopology(primitiveMode);
+        const indices = this.drawIndices(geometry, materialState.wireframe);
         const primitiveRestart =
-            indices !== null && (geometry.mode === LINE_STRIP || geometry.mode === TRIANGLE_STRIP);
+            indices !== null && (primitiveMode === LINE_STRIP || primitiveMode === TRIANGLE_STRIP);
         const indexFormat = indices ? mapPortableRHIIndexFormat(indices) : 'uint16';
         const stripIndexFormat = primitiveRestart ? indexFormat : undefined;
 
@@ -1033,7 +1080,7 @@ export class MeshDrawProcessor {
             materialState,
             vertexPlan.vertexBuffers,
             target,
-            geometry.mode,
+            primitiveMode,
             stripIndexFormat,
             context.camera.depthMode
         );
@@ -1152,11 +1199,11 @@ export class MeshDrawProcessor {
 
         this.validateDeformation(mesh, geometry);
         geometry.normalizePrimitiveTopology();
-        if (materialState.wireframe && geometry.mode !== LINES) geometry.convertToLinesMode();
-        mapRHIPrimitiveTopology(geometry.mode);
-        const indices = geometry.indices;
+        const primitiveMode = materialState.wireframe ? LINES : geometry.mode;
+        mapRHIPrimitiveTopology(primitiveMode);
+        const indices = this.drawIndices(geometry, materialState.wireframe);
         const primitiveRestart =
-            indices !== null && (geometry.mode === LINE_STRIP || geometry.mode === TRIANGLE_STRIP);
+            indices !== null && (primitiveMode === LINE_STRIP || primitiveMode === TRIANGLE_STRIP);
         const indexFormat = indices ? mapPortableRHIIndexFormat(indices) : 'uint16';
         const stripIndexFormat = primitiveRestart ? indexFormat : undefined;
 
@@ -1209,7 +1256,7 @@ export class MeshDrawProcessor {
             materialState,
             target,
             'depth-only',
-            geometry.mode,
+            primitiveMode,
             stripIndexFormat,
             numericDepthSamplerMask,
             context.camera.depthMode
@@ -1363,11 +1410,11 @@ export class MeshDrawProcessor {
         const materialState = requireMaterialPassState(material, role);
         this.validateLighting(representative, material, context);
         geometry.normalizePrimitiveTopology();
-        if (materialState.wireframe && geometry.mode !== LINES) geometry.convertToLinesMode();
-        mapRHIPrimitiveTopology(geometry.mode);
-        const indices = geometry.indices;
+        const primitiveMode = materialState.wireframe ? LINES : geometry.mode;
+        mapRHIPrimitiveTopology(primitiveMode);
+        const indices = this.drawIndices(geometry, materialState.wireframe);
         const primitiveRestart =
-            indices !== null && (geometry.mode === LINE_STRIP || geometry.mode === TRIANGLE_STRIP);
+            indices !== null && (primitiveMode === LINE_STRIP || primitiveMode === TRIANGLE_STRIP);
         const indexFormat = indices ? mapPortableRHIIndexFormat(indices) : 'uint16';
         const stripIndexFormat = primitiveRestart ? indexFormat : undefined;
 
@@ -1457,7 +1504,7 @@ export class MeshDrawProcessor {
             materialState,
             target,
             fragmentOutputMode,
-            geometry.mode,
+            primitiveMode,
             stripIndexFormat,
             numericDepthSamplerMask,
             context.camera.depthMode
@@ -1645,6 +1692,7 @@ export class MeshDrawProcessor {
     }
 
     detachGeometry(geometry: Geometry): number {
+        this.#wireframeIndices.delete(geometry);
         this.assertIdle();
         let released = 0;
         for (const [owner, record] of this.#instanceRecords) {
@@ -1762,6 +1810,8 @@ export class MeshDrawProcessor {
         role: MaterialPassRole,
         groundTruthAmbientOcclusion = false
     ): Shader {
+        const recorded = this.declaredScene?.shaders.get(mesh);
+        if (recorded) return recorded;
         const canUseSnapshot = Reflect.get(material, 'isShaderMaterial') === true;
         const snapshot = canUseSnapshot ? this.#shaderSnapshots.get(mesh) : undefined;
         const linearOutput =
@@ -2265,6 +2315,94 @@ export class MeshDrawProcessor {
         return scratch.handles;
     }
 
+    /** Declare material sampler identities without resolving native texture handles or compiling a PSO. */
+    declareSceneSamples(
+        view: SceneDrawView,
+        mesh: Mesh,
+        material: Material,
+        context: RenderGraphFrameContext,
+        target: RHIMeshDrawTargetDescriptor,
+        role: MaterialPassRole,
+        instanced: boolean,
+        gtao: boolean,
+        storage: StorageGraphicsShader | null,
+        dependencies: ExternalTextureGraphDependency[]
+    ): void {
+        let samplers: readonly { readonly name: string; readonly arrayIndex: number }[];
+        if (storage) {
+            let declared = this.#storageSamplers.get(storage);
+            if (!declared) {
+                declared = storage.bindings
+                    .filter(
+                        binding =>
+                            binding.kind === 'sampled-texture' &&
+                            binding.group !== SCENE_STORAGE_BIND_GROUP
+                    )
+                    .map(binding => ({ name: binding.name, arrayIndex: 0 }));
+                this.#storageSamplers.set(storage, declared);
+            }
+            samplers = declared;
+        } else {
+            const geometry = mesh.geometry;
+            if (!geometry) throw new Error('Renderer list mesh has no geometry');
+            const shader = this.resolveShader(
+                mesh,
+                geometry,
+                material,
+                context,
+                instanced,
+                target,
+                role,
+                gtao
+            );
+            view.shaders.set(mesh, shader);
+            samplers = this.compiler.reflect(
+                shader,
+                this.registry.deviceBackend,
+                this.fragmentOutputModeFor(target)
+            ).samplers;
+        }
+        if (!samplers.length) return;
+        const sources = view.captureSamples(mesh);
+        const info = this.#declarationBindingInfo;
+        info.semanticFrame = context.semantic;
+        let value: unknown;
+        let previous: string | null = null;
+        try {
+            for (const sampler of samplers) {
+                let elements = sources.table.get(sampler.name);
+                if (sampler.name !== previous || !elements) {
+                    previous = sampler.name;
+                    info.name = sampler.name;
+                    info.textureIndex = sampler.arrayIndex;
+                    value = material.getUniformData(sampler.name, mesh, info);
+                    if (!elements) {
+                        const index = sources.table.size;
+                        elements = sources.arrays[index] ??= [];
+                        sources.table.set(sampler.name, elements);
+                    }
+                }
+                const texture = sampledTextureElement(value, sampler.arrayIndex);
+                if (!(texture instanceof Texture)) continue;
+                elements[sampler.arrayIndex] = texture;
+                const dependency = externalTextureBindingRegistry.graphDependency(texture);
+                if (dependency && !dependencies.includes(dependency)) dependencies.push(dependency);
+            }
+        } finally {
+            delete info.name;
+            delete info.textureIndex;
+            delete info.semanticFrame;
+        }
+    }
+
+    readonly #declarationBindingInfo: SemanticProgramBindingInfo = {};
+    readonly #storageSamplers = new WeakMap<
+        StorageGraphicsShader,
+        { name: string; arrayIndex: number }[]
+    >();
+    /** Previously declared resources of the renderer list currently being realized. */
+    declaredScene: SceneDrawView | null = null;
+
     private prepareSampledResources(
         owner: object,
         mesh: Mesh,
@@ -2297,11 +2435,9 @@ export class MeshDrawProcessor {
                     resolvedName = binding.name;
                     this.#programBindingInfo.textureIndex = binding.arrayIndex;
                     this.#programBindingInfo.name = binding.name;
-                    resolvedValue = material.getUniformData(
-                        binding.name,
-                        mesh,
-                        this.#programBindingInfo
-                    );
+                    resolvedValue =
+                        this.declaredScene?.samples.get(mesh)?.get(binding.name) ??
+                        material.getUniformData(binding.name, mesh, this.#programBindingInfo);
                 }
                 const source = sampledTextureElement(resolvedValue, binding.arrayIndex);
                 if (!(source instanceof Texture)) {
@@ -2309,10 +2445,13 @@ export class MeshDrawProcessor {
                         `Sampled binding ${binding.name}[${String(binding.arrayIndex)}] must resolve to a Texture`
                     );
                 }
-                const external = externalTextureBindingRegistry.resolve(
-                    source,
-                    binding.samplerKind
-                );
+                const view = this.declaredScene;
+                const external =
+                    view?.shadowResources &&
+                    source === view.lights.shadowAtlas &&
+                    binding.samplerKind === 'comparison-sampler'
+                        ? view.shadowResources
+                        : externalTextureBindingRegistry.resolve(source, binding.samplerKind);
                 if (external === null) {
                     throw new TypeError(
                         `External texture for ${binding.name}[${String(binding.arrayIndex)}] rejects ${binding.samplerKind}`
@@ -2377,11 +2516,9 @@ export class MeshDrawProcessor {
             if (sampler === undefined || sampler.type.endsWith('Shadow')) continue;
             if (sampler.name !== resolvedName) {
                 resolvedName = sampler.name;
-                resolvedValue = material.getUniformData(
-                    sampler.name,
-                    mesh,
-                    this.#programBindingInfo
-                );
+                resolvedValue =
+                    this.declaredScene?.samples.get(mesh)?.get(sampler.name) ??
+                    material.getUniformData(sampler.name, mesh, this.#programBindingInfo);
             }
             const source = sampledTextureElement(resolvedValue, sampler.arrayIndex);
             if (!(source instanceof Texture)) continue;
@@ -2494,6 +2631,27 @@ export class MeshDrawProcessor {
         record.revision = revision;
         if (instanceSource !== null) record.instanceSources.add(instanceSource);
         if (instanceBlock !== null) record.instanceBlocks.add(instanceBlock);
+    }
+
+    private drawIndices(geometry: Geometry, wireframe: boolean): GeometryData | null {
+        const source = geometry.indices;
+        if (!wireframe || geometry.mode === LINES) return source;
+        if (geometry.mode !== TRIANGLES)
+            throw new Error('Geometry.convertToLinesMode requires TRIANGLES mode');
+        if (!source) throw new Error('Wireframe geometry requires index data');
+        let cached = this.#wireframeIndices.get(geometry);
+        if (cached?.source === source && cached.revision === source.revision) return cached.lines;
+        const data = createWireframeIndexArray(geometry);
+        if (cached === undefined) {
+            cached = { source, revision: source.revision, lines: new GeometryData(data, 1) };
+            this.#wireframeIndices.set(geometry, cached);
+            this.trackGeometrySource(geometry, cached.lines);
+        } else {
+            cached.lines.data = data;
+            cached.source = source;
+            cached.revision = source.revision;
+        }
+        return cached.lines;
     }
 
     private trackGeometrySources(

@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { SRP_PROTOCOL } from '../../benchmarks/srp/contract';
+import { isSRPWorkload, SRP_PROTOCOL, SRP_WORKLOADS } from '../../benchmarks/srp/contract';
 import { compareSRPCaptures } from '../../benchmarks/srp/comparison';
 import {
     srpAllocationBytes,
     srpSpatialPixelRange,
+    summarizeSRPGpuSamples,
     summarizeSRPSamples
 } from '../../benchmarks/srp/statistics';
 
-function candidate(commit: string): object {
+function candidate(commit: string, gpuPassMs: number | null = 1): object {
     const sample = {
         cpuMs: 2,
         recordMs: 0.5,
@@ -15,6 +16,7 @@ function candidate(commit: string): object {
         prepareMs: 0.8,
         executeMs: 0.4,
         fenceMs: 1,
+        gpuPassMs,
         logicalBytes: 300,
         peakLiveBytes: 200,
         physicalBytes: 300,
@@ -45,6 +47,11 @@ function candidate(commit: string): object {
 }
 
 describe('SRP evidence contract', () => {
+    it('accepts exactly the workload IDs listed by the command line', () => {
+        expect(SRP_WORKLOADS.every(isSRPWorkload)).toBe(true);
+        expect(isSRPWorkload(null)).toBe(false);
+        expect(isSRPWorkload('unknown')).toBe(false);
+    });
     it('rejects solid colored output and alpha-only changes as nonuniform scene evidence', () => {
         expect(srpSpatialPixelRange(new Uint8Array([255, 0, 64, 255, 255, 0, 64, 0]))).toBe(0);
         expect(srpSpatialPixelRange(new Uint8Array([255, 0, 64, 255, 255, 128, 64, 255]))).toBe(
@@ -81,6 +88,20 @@ describe('SRP evidence contract', () => {
         expect(() => summarizeSRPSamples([])).toThrow();
         expect(() => summarizeSRPSamples([NaN])).toThrow();
         expect(summarizeSRPSamples([3, 1, 2])).toEqual({ median: 2, p95: 3, min: 1, max: 3 });
+        expect(summarizeSRPGpuSamples([null, null])).toBeNull();
+        expect(() => summarizeSRPGpuSamples([null, 0])).toThrow(/Incomplete/u);
+        expect(() => summarizeSRPGpuSamples([])).toThrow();
+    });
+    it('compares measured GPU pass time and preserves unavailable timers', () => {
+        expect(compareSRPCaptures(candidate('a', 1), candidate('b', 0.5)).gpuPassMs).toEqual({
+            before: 1,
+            after: 0.5,
+            changePercent: -50
+        });
+        expect(compareSRPCaptures(candidate('a', null), candidate('b', null)).gpuPassMs).toBeNull();
+        expect(() => compareSRPCaptures(candidate('a', null), candidate('b', 1))).toThrow(
+            /availability/u
+        );
     });
     it('counts synchronous engine allocations and excludes observers after the frame boundary', () => {
         const node = (

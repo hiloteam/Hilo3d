@@ -1,3 +1,4 @@
+import { RecordedRasterCamera } from './internal/SceneDrawView';
 import Matrix3 from '../math/Matrix3';
 import Matrix4 from '../math/Matrix4';
 import type Camera from '../camera/Camera';
@@ -710,7 +711,12 @@ class BuiltInUniformBlockManager implements RHIUploadBatchParticipant {
             }
         }
         this.activeCameraBuffer = cameraBuffer;
-        const history = this.cameraHistoryRecord(camera);
+        const source = camera instanceof RecordedRasterCamera ? (camera.source ?? camera) : camera;
+        const cameraRevision =
+            camera instanceof RecordedRasterCamera
+                ? camera.revision
+                : getTransformHistoryRevision(camera);
+        const history = this.cameraHistoryRecord(source);
         const firstCameraStage = history.pendingFrame !== this.frameIndex;
         copyRelativeMatrix(
             history.pendingViewInverse,
@@ -724,7 +730,7 @@ class BuiltInUniformBlockManager implements RHIUploadBatchParticipant {
         tempRelativeViewProjection.multiply(camera.jitteredProjectionMatrix, tempRelativeView);
         history.pendingViewProjection.set(tempRelativeViewProjection.elements);
         history.pendingOrigin.set(this.renderOriginScratch);
-        history.pendingRevision = getTransformHistoryRevision(camera);
+        history.pendingRevision = cameraRevision;
         history.pendingDepthMode = camera.depthMode;
         if (firstCameraStage) {
             history.pendingFrame = this.frameIndex;
@@ -732,7 +738,7 @@ class BuiltInUniformBlockManager implements RHIUploadBatchParticipant {
         }
         const historyValid =
             history.committedGeneration === this.historyGeneration &&
-            history.committedRevision === getTransformHistoryRevision(camera) &&
+            history.committedRevision === cameraRevision &&
             history.committedDepthMode === camera.depthMode &&
             history.committedSubmission === this.submissionIndex;
         const previousView = historyValid ? history.committedView : history.pendingView;

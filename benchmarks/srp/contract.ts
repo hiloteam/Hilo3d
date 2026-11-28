@@ -10,8 +10,22 @@ export const SRP_PROTOCOL = Object.freeze({
     continuationPasses: 16
 });
 
-export type SRPWorkload = 'default' | 'postprocess' | 'custom';
+export const SRP_WORKLOADS = [
+    'default',
+    'postprocess',
+    'custom',
+    'material-cutoffs',
+    'shared-wireframe',
+    'renderer-list',
+    'renderer-list-culled'
+] as const;
+
+export type SRPWorkload = (typeof SRP_WORKLOADS)[number];
 export type SRPBackend = 'webgl2' | 'webgpu';
+
+export function isSRPWorkload(value: string | null): value is SRPWorkload {
+    return SRP_WORKLOADS.some(workload => workload === value);
+}
 
 export interface SRPFrameSample {
     readonly scheduleCacheHit: boolean;
@@ -30,6 +44,9 @@ export interface SRPFrameSample {
     readonly commands: number;
     readonly passes: number;
     readonly submissions: number;
+    /** Cumulative device counters, including renderer setup and warmup. */
+    readonly nativePipelinesCreated: number;
+    readonly nativeProgramsCreated: number;
 }
 
 export interface SRPFixture {

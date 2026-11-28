@@ -119,7 +119,6 @@ export class RenderGraphFrame {
                 timeline.setCompileDuration(performance.now() - compileStart);
                 timeline.captureGraph(compiled);
             }
-            this.uploads.validate(context.rhi);
             const execution = this.#renderGraph.execute(compiled, context.rhi, {
                 frameIndex: context.frameIndex,
                 diagnostics: this.diagnostics,

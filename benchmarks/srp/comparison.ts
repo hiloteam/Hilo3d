@@ -1,5 +1,5 @@
 import { SRP_PROTOCOL } from './contract';
-import { summarizeSRPSamples } from './statistics';
+import { summarizeSRPGpuSamples, summarizeSRPSamples } from './statistics';
 
 const metrics = [
     'cpuMs',
@@ -16,6 +16,11 @@ const metrics = [
     'passes'
 ] as const;
 type Metric = (typeof metrics)[number] | 'allocationBytes';
+interface MetricChange {
+    readonly before: number;
+    readonly after: number;
+    readonly changePercent: number | null;
+}
 interface Capture {
     readonly commit: string;
     readonly protocolSha256: string;
@@ -26,6 +31,7 @@ interface Capture {
         readonly pixels: string;
         readonly environment: string;
         readonly values: Readonly<Record<Metric, number>>;
+        readonly gpuPassMs: number | null;
     }[];
 }
 
@@ -92,7 +98,13 @@ function capture(captureValue: unknown, diagnostic: boolean): Capture {
                 browser: round['browser'],
                 gpuIdentity: round['gpuIdentity']
             }),
-            values
+            values,
+            gpuPassMs:
+                summarizeSRPGpuSamples(
+                    samples.map(sample =>
+                        sample['gpuPassMs'] === null ? null : number(sample['gpuPassMs'])
+                    )
+                )?.median ?? null
         };
     });
     const firstRound = rounds[0];
@@ -127,7 +139,7 @@ export function compareSRPCaptures(
     beforeValue: unknown,
     afterValue: unknown,
     diagnostic = false
-): Readonly<Record<Metric, { before: number; after: number; changePercent: number | null }>> {
+): Readonly<Record<Metric, MetricChange> & { gpuPassMs: MetricChange | null }> {
     const before = capture(beforeValue, diagnostic);
     const after = capture(afterValue, diagnostic);
     if (
@@ -141,14 +153,23 @@ export function compareSRPCaptures(
         throw new Error('SRP captures are not comparable: source/protocol/workload/rig differs');
     if (before.rounds[0]?.pixels !== after.rounds[0]?.pixels)
         throw new Error('SRP output pixels differ');
-    const result = {} as Record<
-        Metric,
-        { before: number; after: number; changePercent: number | null }
-    >;
+    const result = {} as Record<Metric, MetricChange>;
+    const change = (a: number, b: number): MetricChange => ({
+        before: a,
+        after: b,
+        changePercent: a === 0 ? null : (b / a - 1) * 100
+    });
     for (const metric of [...metrics, 'allocationBytes' as const]) {
         const a = summarizeSRPSamples(before.rounds.map(round => round.values[metric])).median;
         const b = summarizeSRPSamples(after.rounds.map(round => round.values[metric])).median;
-        result[metric] = { before: a, after: b, changePercent: a === 0 ? null : (b / a - 1) * 100 };
+        result[metric] = change(a, b);
     }
-    return Object.freeze(result);
+    const beforeGpu = summarizeSRPGpuSamples(before.rounds.map(round => round.gpuPassMs));
+    const afterGpu = summarizeSRPGpuSamples(after.rounds.map(round => round.gpuPassMs));
+    if ((beforeGpu === null) !== (afterGpu === null))
+        throw new Error('SRP GPU timing availability changed');
+    return Object.freeze({
+        ...result,
+        gpuPassMs: beforeGpu && afterGpu ? change(beforeGpu.median, afterGpu.median) : null
+    });
 }

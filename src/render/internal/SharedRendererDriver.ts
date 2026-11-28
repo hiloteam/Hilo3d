@@ -30,7 +30,8 @@ import { defaultForwardRenderPipelineFactory } from '../pipeline/ForwardRenderPi
 import type {
     RenderPipelineCapabilities,
     RenderPipelineContext,
-    RenderPipelineFactory
+    RenderPipelineFactory,
+    StorageGraphicsScenePipelineWarmup
 } from '../pipeline/RenderPipeline';
 import { getRenderNodeExtension } from '../pipeline/RenderNodeExtension';
 import type {
@@ -332,7 +333,7 @@ class SharedRendererDriver
     readonly #storageBuffers = new Set<RendererStorageBuffer>();
     readonly #renderTargetTextureBindings = new Set<RenderTargetTextureBindingProvider>();
     #lastSubmissionDone: Promise<void> | null = null;
-    readonly #getActiveUploadBatch = () => this.#pipelineHost.requireActiveScope().uploads;
+    readonly #getActiveUploadBatch = () => this.#pipelineHost.activeUploads;
     readonly #retiredResourceCleanups = new Set<Promise<void>>();
     readonly #webGPUDeviceOptions: Readonly<
         Omit<WebGPURHIDeviceCreateOptions, 'mipmapShaderArtifacts'>
@@ -1088,7 +1089,8 @@ class SharedRendererDriver
 
     async warmupStorageGraphicsShaders(
         shaders: readonly StorageGraphicsShader[],
-        batchSize = 4
+        batchSize = 4,
+        requests: readonly StorageGraphicsScenePipelineWarmup[] = []
     ): Promise<void> {
         if (this.#destroyed) throw new Error('Renderer is destroyed');
         if (this.#pipelineHost.recording) {
@@ -1107,12 +1109,25 @@ class SharedRendererDriver
         ) {
             throw new Error('Storage graphics warmup requires a compute-capable WebGPU renderer');
         }
-        const pipelines = this.requireResources().gpuDrivenPipelines;
-        for (let index = 0; index < shaders.length; index += 1) {
+        const resources = this.requireResources();
+        const pipelines = resources.gpuDrivenPipelines;
+        const total = shaders.length + requests.length;
+        for (let index = 0; index < total; index++) {
             const shader = shaders[index];
-            if (shader === undefined) throw new Error('Storage graphics warmup shader is missing');
-            pipelines.resolveCompiledShader(shader);
-            if ((index + 1) % batchSize === 0) await Promise.resolve();
+            if (shader) pipelines.resolveCompiledShader(shader);
+            else {
+                const request = requests[index - shaders.length];
+                if (!request) throw new TypeError('Storage graphics warmup entry is missing');
+                resources.processor.warmupScenePipeline(
+                    pipelines,
+                    request,
+                    request.depthMode ??
+                        (this.renderingProfile === 'high-end' ? 'reversed' : 'standard')
+                );
+            }
+            if ((index + 1) % batchSize === 0 && index + 1 < total) {
+                await new Promise<void>(resolve => globalThis.setTimeout(resolve, 0));
+            }
         }
     }
 

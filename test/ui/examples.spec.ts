@@ -1767,10 +1767,29 @@ test.describe('examples using the generic release gate', () => {
                 }
             });
 
-            const response = await page.goto(exampleRequestUrl(examplePath, backend), {
-                waitUntil: 'load'
-            });
-            await page.waitForLoadState('networkidle');
+            const galleryEntry = examplePath === 'index.html' || examplePath === 'list.html';
+            // The gallery replaces its initial about:blank iframe. Wait for the selected document
+            // and its load acknowledgment. Native draw, submission and pixel checks follow below.
+            const [frameResponse, response] = await Promise.all([
+                galleryEntry
+                    ? page.waitForResponse(candidate => {
+                          const url = new URL(candidate.url());
+                          return (
+                              candidate.request().resourceType() === 'document' &&
+                              url.pathname === '/examples/quickStart.html' &&
+                              url.searchParams.get('backend') === backend
+                          );
+                      })
+                    : null,
+                page.goto(exampleRequestUrl(examplePath, backend), { waitUntil: 'load' })
+            ]);
+            if (frameResponse) {
+                expect(frameResponse.ok()).toBe(true);
+                expect(await frameResponse.finished()).toBeNull();
+                await expect(page.locator('#frameStatus')).toHaveAttribute('data-state', 'ready');
+            } else {
+                await page.waitForLoadState('networkidle');
+            }
             await assertCompletionContract(
                 page,
                 completionContractForExample(examplePath),

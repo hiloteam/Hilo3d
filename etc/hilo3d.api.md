@@ -6966,7 +6966,7 @@ export interface RenderPipelineCreateContext {
     readonly capabilities: RenderPipelineCapabilities;
     createRenderTarget(parameters: Readonly<RenderTargetParameters>): RenderTarget;
     createStorageBuffer(descriptor: Readonly<StorageBufferDescriptor>): StorageBuffer;
-    warmupStorageGraphicsShaders(shaders: readonly StorageGraphicsShader[], batchSize?: number): Promise<void>;
+    warmupStorageGraphicsShaders(shaders: readonly StorageGraphicsShader[], batchSize?: number, pipelines?: readonly StorageGraphicsScenePipelineWarmup[]): Promise<void>;
 }
 
 // @public
@@ -9063,6 +9063,17 @@ export interface StorageFieldLayout {
     readonly name: string;
     readonly offset: number;
     readonly type: StorageType;
+}
+
+// @public
+export interface StorageGraphicsScenePipelineWarmup {
+    readonly colorFormats: readonly RenderPipelineTextureFormat[];
+    readonly depthMode?: CameraDepthMode;
+    readonly depthStencilFormat: RenderTargetDepthStencilFormat | null;
+    readonly mesh: Mesh;
+    readonly role?: MaterialPassRole;
+    readonly sampleCount?: RenderTargetSampleCount;
+    readonly shader: StorageGraphicsShader;
 }
 
 // @public

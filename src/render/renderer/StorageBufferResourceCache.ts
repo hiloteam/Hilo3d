@@ -1,8 +1,4 @@
-import type {
-    RendererStorageBuffer,
-    StorageBufferDirtySpan,
-    StorageBufferUsage
-} from '../StorageBuffer';
+import type { RendererStorageBuffer, StorageBufferUsage } from '../StorageBuffer';
 import type {
     RHIUploadBatch,
     RHIUploadBatchParticipant,
@@ -101,7 +97,6 @@ export class StorageBufferResourceCache implements RHIUploadBatchParticipant {
     readonly #recordSet = new Set<StorageBufferRecord>();
     readonly #pending = new Map<StorageBufferRecord, PendingStorageBufferUse>();
     readonly #capturedRevisions = new Map<RendererStorageBuffer, number>();
-    readonly #dirtySpan: StorageBufferDirtySpan = { byteOffset: 0, byteLength: 0 };
     #state: StorageBufferCacheState = 'idle';
     #frameIndex = 0;
     #uploads: RHIUploadBatch | null = null;
@@ -139,14 +134,7 @@ export class StorageBufferResourceCache implements RHIUploadBatchParticipant {
         const resource = this.registry.resolve(handle);
         let initializedAtFrameStart = record.initialized;
         if (record.committedRevision !== revision) {
-            const retained =
-                record.committedRevision >= 0
-                    ? source.getDirtySpanSince(record.committedRevision, this.#dirtySpan)
-                    : false;
-            const fullUpload = !retained;
-            const byteOffset = fullUpload ? 0 : this.#dirtySpan.byteOffset;
-            const byteLength = fullUpload ? source.byteLength : this.#dirtySpan.byteLength;
-            if (byteLength > 0) {
+            for (const { byteOffset, byteLength } of source.pendingWrites) {
                 this.requireUploads().writeBuffer(
                     resource,
                     byteOffset,
@@ -154,9 +142,8 @@ export class StorageBufferResourceCache implements RHIUploadBatchParticipant {
                     byteOffset,
                     byteLength
                 );
-            }
-            if (byteOffset === 0 && byteLength === source.byteLength) {
-                initializedAtFrameStart = true;
+                if (byteOffset === 0 && byteLength === source.byteLength)
+                    initializedAtFrameStart = true;
             }
         }
         this.#pending.set(record, {
@@ -331,6 +318,7 @@ export class StorageBufferResourceCache implements RHIUploadBatchParticipant {
         // later CPU writes are still uploaded transactionally from this recovery boundary.
         record.committedRevision = record.source.revision;
         record.initialized = false;
+        record.source.noteGPUWrite();
         record.source.acknowledgeDirtyRevision(record.committedRevision);
     }
 

@@ -57,19 +57,21 @@ describe('RendererStorageBuffer', () => {
         expect([...new Uint32Array(buffer.cpuData())]).toEqual([3, 5]);
     });
 
-    it('tracks exact CPU writes and coalesces them into an aligned dirty span', () => {
+    it('tracks exact CPU writes and preserves disjoint aligned dirty ranges', () => {
         const host = createHost();
         const buffer = new RendererStorageBuffer(host, {
             byteLength: 16,
             usage: ['storage', 'copy-destination']
         });
         const baseline = buffer.revision;
-        const span = { byteOffset: -1, byteLength: -1 };
+        buffer.acknowledgeDirtyRevision(baseline);
 
         buffer.write(4, new Uint32Array([7]));
         buffer.write(12, new Uint32Array([9]));
-        expect(buffer.getDirtySpanSince(baseline, span)).toBe(true);
-        expect(span).toEqual({ byteOffset: 4, byteLength: 12 });
+        expect(buffer.pendingWrites).toMatchObject([
+            { byteOffset: 4, byteLength: 4 },
+            { byteOffset: 12, byteLength: 4 }
+        ]);
         expect(host.storageBufferWritten).toHaveBeenCalledTimes(2);
 
         const stableRevision = buffer.revision;

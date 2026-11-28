@@ -1,12 +1,13 @@
 import type MaterialInstance from './MaterialInstance';
-import type {
-    MaterialBlendState,
-    MaterialFragmentOutput,
-    MaterialPassDefinition,
-    MaterialPassRole,
-    MaterialPipelineState,
-    MaterialRenderingProfile,
-    MaterialShaderModule
+import {
+    materialPipelineStateSignature,
+    type MaterialBlendState,
+    type MaterialFragmentOutput,
+    type MaterialPassDefinition,
+    type MaterialPassRole,
+    type MaterialPipelineState,
+    type MaterialRenderingProfile,
+    type MaterialShaderModule
 } from './MaterialDefinition';
 import type { RendererBackend } from '../render/RendererCore';
 import { CollisionSafeVariantKeyRegistry } from '../shader/VariantHash';
@@ -82,7 +83,21 @@ export const MaterialBlendPreset = Object.freeze({
     STRAIGHT_ALPHA_ADDITIVE: STRAIGHT_ALPHA_ADDITIVE_BLEND
 });
 
+const forwardStates = new WeakMap<MaterialInstance, Readonly<MaterialPipelineState>>();
+
 function resolveForwardState(
+    instance: MaterialInstance,
+    pass: Readonly<MaterialPassDefinition>
+): Readonly<MaterialPipelineState> {
+    if (instance.compositing.mode === 'opaque') return pass.state;
+    const cached = forwardStates.get(instance);
+    if (cached) return cached;
+    const state = createForwardState(instance, pass);
+    forwardStates.set(instance, state);
+    return state;
+}
+
+function createForwardState(
     instance: MaterialInstance,
     pass: Readonly<MaterialPassDefinition>
 ): Readonly<MaterialPipelineState> {
@@ -263,7 +278,7 @@ export class MaterialCompiler {
             request.backend,
             sourceRevision,
             instance.compositing.mode,
-            instance.compositing.mode === 'alpha-blend' ? instance.compositing.premultiplied : false
+            materialPipelineStateSignature(state)
         ]);
         return Object.freeze({
             definitionId: instance.definition.id,

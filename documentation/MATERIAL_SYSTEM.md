@@ -196,7 +196,7 @@ material bind group 的 binding 0/1 分别保留给两个 UBO，sampled texture/
 
 WebGPU high-end 路径的 `SharedMaterialRecordDatabase` 不复制一套材质对象模型。它直接消费
 `MaterialInstance.materialId` 与 `revision`，按 material identity 去重为 renderer-local dense
-handle，并把 family/layout 写入稳定 record。当前 `builtin-pbr-storage-v4` 布局包含 4 个 surface
+handle，并把 family/layout 写入稳定 record。当前 `builtin-pbr-storage-v5` 布局包含 4 个 surface
 vec4 与 8 个基础纹理槽，每槽 5 个 vec4，共 704
 bytes。槽集合是 baseColor、metallic、roughness、metallicRoughness、occlusion、emission、normal 和 opacity；每槽保存 UV
 matrix、UV set、encoding、presence 与 channel mapping。它不同于 portable
@@ -247,6 +247,11 @@ pass 不会互相逐出仍需复用的编译结果，同 role 的直接/实例�
 identity 或真正影响 shader 的 geometry
 topology 变化会替换旧所有权。替换时先保留新引用，再释放旧集合；mesh
 detach 释放全部槽，在途 pipeline 仍由 frame resource tracker 与 submission fence 保护。
+
+内置 Definition 对固定状态、模板正反面操作、掩码、reference 和混合方程做完整比较。Shader 模块按 family、实际 shader
+header、role 和精度复用。不同 cutoff 的 mask 实例共享模块；portable shader 读取材质 UBO，GPU
+Scene 的 v5 record 从第四个 surface
+vec4 的 Y 分量读取 cutoff。线框 draw 缓存派生线索引，实心、阴影和其他使用者可以继续引用同一份源 Geometry。
 
 ## 8. 加载器与运行时构造
 

@@ -2,6 +2,9 @@ import ComputeKernel from '../../compute/ComputeKernel';
 import ComputeShader, { type ComputeShaderBinding } from '../../compute/ComputeShader';
 import { ComputeRenderPass } from '../passes';
 import {
+    HIZ_DAMAGE_ROWS,
+    HIZ_DAMAGE_WORD_OFFSET,
+    FRAME_OUTPUT_MAPPING_VEC4,
     CULL_WORKGROUP_SIZE,
     OBJECT_ACTIVE_FLAG,
     OBJECT_FRUSTUM_CULLING_FLAG,
@@ -81,7 +84,12 @@ fn selectPhysicalBucket(bucket: BucketRecord, radiusPixels: f32) -> u32 {
 export function gpuSceneHiZSource(
     hiZLevelCount: number,
     firstTextureBinding = 6
-): Readonly<{ textureDeclarations: string; textureSample: string }> {
+): Readonly<{
+    frameDeclaration: string;
+    frameAccess: string;
+    textureDeclarations: string;
+    textureSample: string;
+}> {
     const withHiZ = hiZLevelCount > 0;
     const maxHiZOcclusionDiameter = 2 ** hiZLevelCount;
     const textureDeclarations = withHiZ
@@ -115,6 +123,20 @@ fn hiZLoad(level: u32, pixel: vec2<i32>) -> vec2<f32> {
 ${loadCases}
         default: { return textureLoad(previousHiZ${String(lastHiZLevel)}, pixel, 0).xy; }
     }
+}
+fn intersectsMovedOccluder(lo: vec2<f32>, hi: vec2<f32>, dims: vec2<u32>, level: u32, viewport: vec2<f32>) -> bool {
+    // Include whole sampled mip texels: their conservative min/max covers more than a small object.
+    let size = vec2<f32>(dims);
+    let pixelScale = f32(2u << level) / viewport;
+    let minUv = min(lo, floor(lo * size) * pixelScale);
+    let maxUv = max(hi, (floor(hi * size) + vec2<f32>(1.0)) * pixelScale);
+    let first = vec2<u32>(clamp(minUv * ${String(HIZ_DAMAGE_ROWS)}.0, vec2<f32>(0.0), vec2<f32>(31.0)));
+    let last = vec2<u32>(clamp(maxUv * ${String(HIZ_DAMAGE_ROWS)}.0, vec2<f32>(0.0), vec2<f32>(31.0)));
+    let bits = (0xffffffffu << first.x) & (0xffffffffu >> (31u-last.x));
+    for (var row = first.y; row <= last.y; row++) {
+        if ((frameData.tail[${String(HIZ_DAMAGE_WORD_OFFSET - FRAME_OUTPUT_MAPPING_VEC4 * 4)}u + row] & bits) != 0u) { return true; }
+    }
+    return false;
 }
 fn depthFromDistance(depthParameters: vec4<f32>, distance: f32) -> f32 {
     let nearPlane = depthParameters.x;
@@ -155,6 +177,7 @@ fn occludedByPreviousHiZ(
     if (diameter > ${String(maxHiZOcclusionDiameter)}.0) { return false; }
     let level = u32(clamp(ceil(log2(diameter)) - 1.0, 0.0, ${String(lastHiZLevel)}.0));
     let dimensions = hiZDimensions(level);
+    if (frame.budgets.z == 2u && intersectsMovedOccluder(minimumUv, maximumUv, dimensions, level, frame.viewport.zw)) { return false; }
     let nearestDepth = depthFromDistance(frame.previousDepth, nearestViewDepth);
     var hidden = true;
     for (var sampleIndex = 0u; sampleIndex < 4u; sampleIndex += 1u) {
@@ -182,18 +205,28 @@ fn occludedByPreviousHiZ(
 ) -> bool {
     return false;
 }`;
-    return { textureDeclarations, textureSample };
+    const frameDeclaration = withHiZ
+        ? `struct VisibilityFrame { core: FrameData, tail: array<u32>, };
+@group(0) @binding(0) var<storage, read> frameData: VisibilityFrame;`
+        : '@group(0) @binding(0) var<storage, read> frameData: FrameData;';
+    return {
+        frameDeclaration,
+        frameAccess: withHiZ ? 'frameData.core' : 'frameData',
+        textureDeclarations,
+        textureSample
+    };
 }
 
 export function gpuSceneCullShader(hiZLevelCount: number): ComputeShader {
     const withHiZ = hiZLevelCount > 0;
-    const { textureDeclarations, textureSample } = gpuSceneHiZSource(hiZLevelCount);
+    const { frameDeclaration, frameAccess, textureDeclarations, textureSample } =
+        gpuSceneHiZSource(hiZLevelCount);
     return new ComputeShader({
         label: withHiZ
             ? 'GPU Scene previous Hi-Z occlusion, frustum, and LOD culling'
             : 'GPU Scene frustum and LOD culling',
         source: `${FRAME_WGSL}
-@group(0) @binding(0) var<storage, read> frameData: FrameData;
+${frameDeclaration}
 @group(0) @binding(1) var<storage, read> objects: array<ObjectRecord>;
 @group(0) @binding(2) var<storage, read> buckets: array<BucketRecord>;
 @group(0) @binding(3) var<storage, read_write> selectedPhysicalBuckets: array<u32>;
@@ -203,11 +236,11 @@ ${textureDeclarations}
 ${textureSample}
 @compute @workgroup_size(${String(CULL_WORKGROUP_SIZE)})
 fn main(@builtin(global_invocation_id) id: vec3<u32>) {
-    if (id.x >= frameData.counts.x || id.x >= frameData.budgets.x) { return; }
+    if (id.x >= ${frameAccess}.counts.x || id.x >= ${frameAccess}.budgets.x) { return; }
     selectedPhysicalBuckets[id.x] = 0xffffffffu;
     let object = objects[id.x];
     let objectFlags = object.metadata.z;
-    if ((objectFlags & ${String(OBJECT_ACTIVE_FLAG)}u) == 0u || (object.metadata.y & frameData.budgets.w) == 0u) { return; }
+    if ((objectFlags & ${String(OBJECT_ACTIVE_FLAG)}u) == 0u || (object.metadata.y & ${frameAccess}.budgets.w) == 0u) { return; }
     let model = objectModel(object);
     let previousModel = objectPreviousModel(object);
     let localCenter = vec4<f32>(object.bounds.xyz, 1.0);
@@ -215,26 +248,26 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
     let previousCenter = (previousModel * localCenter).xyz;
     let radius = object.bounds.w * objectScale(object, model);
     let previousRadius = object.bounds.w * objectScale(object, previousModel);
-    let viewCenter = frameData.view * vec4<f32>(center, 1.0);
+    let viewCenter = ${frameAccess}.view * vec4<f32>(center, 1.0);
     let viewDepth = -viewCenter.z;
     if ((objectFlags & ${String(OBJECT_FRUSTUM_CULLING_FLAG)}u) != 0u) {
         let projectionScale = vec2<f32>(
-            abs(frameData.projection[0][0]), abs(frameData.projection[1][1])
+            abs(${frameAccess}.projection[0][0]), abs(${frameAccess}.projection[1][1])
         );
         let sidePlaneDistance = abs(viewCenter.xy) * projectionScale - vec2<f32>(viewDepth);
         let sidePlaneRadius = sqrt(projectionScale * projectionScale + vec2<f32>(1.0)) * radius;
         if (any(sidePlaneDistance > sidePlaneRadius)) { return; }
-        if (viewDepth + radius < frameData.depth.x || viewDepth - radius > frameData.depth.y) { return; }
+        if (viewDepth + radius < ${frameAccess}.depth.x || viewDepth - radius > ${frameAccess}.depth.y) { return; }
     }
     if (
         (objectFlags & ${String(OBJECT_HIZ_STABLE_FLAG)}u) != 0u &&
-        occludedByPreviousHiZ(frameData, previousCenter, previousRadius)
+        occludedByPreviousHiZ(${frameAccess}, previousCenter, previousRadius)
     ) {
         _ = atomicAdd(&cullStats[1], 1u);
         return;
     }
     let radiusPixels = projectedRadiusPixels(
-        frameData.projection, frameData.viewport.zw, frameData.depth.x, viewDepth, radius
+        ${frameAccess}.projection, ${frameAccess}.viewport.zw, ${frameAccess}.depth.x, viewDepth, radius
     );
     let physicalBucket = selectPhysicalBucket(
         buckets[object.metadata.x], max(radiusPixels.x, radiusPixels.y)
@@ -873,6 +906,7 @@ ${FRAME_WGSL}
 @group(0) @binding(2) var<storage, read_write> clusterGrid: array<vec2<u32>>;
 @group(0) @binding(3) var<storage, read> blockOffsets: array<u32>;
 @group(0) @binding(4) var<storage, read_write> clusterStats: array<atomic<u32>>;
+@group(0) @binding(5) var<storage, read_write> clusterLightIndices: array<u32>;
 @compute @workgroup_size(${String(PREFIX_WORKGROUP_SIZE)})
 fn main(@builtin(global_invocation_id) id: vec3<u32>) {
     let clusterCount = frameData.cluster.x * frameData.cluster.y * frameData.cluster.z;
@@ -883,6 +917,9 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
     let offset = min(rawOffset, frameData.counts.z);
     let available = min(localAllocation.y, frameData.counts.z - offset);
     clusterGrid[id.x] = vec2<u32>(offset, available);
+    for (var slot = 0u; slot < available; slot++) {
+        clusterLightIndices[offset + slot] = 0xffffffffu;
+    }
     _ = atomicAdd(&clusterStats[1], available);
     _ = atomicAdd(&clusterStats[2], clusterCounts[id.x] - available);
 }`,
@@ -904,30 +941,51 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
                 binding: 4,
                 kind: 'storage-buffer',
                 access: 'read-write'
+            },
+            {
+                name: 'clusterLightIndices',
+                group: 0,
+                binding: 5,
+                kind: 'storage-buffer',
+                access: 'write-discard'
             }
         ]
     })
 );
 
-export const CLUSTER_INDEX_RESET_PASS = computePass(
+export const CLUSTER_EMPTY_GRID_PASS = computePass(
     new ComputeShader({
-        label: 'Clustered Forward+ deterministic light-index reset',
+        label: 'Clustered Forward+ empty local-light grid',
         source: `
 ${FRAME_WGSL}
 @group(0) @binding(0) var<storage, read> frameData: FrameData;
-@group(0) @binding(1) var<storage, read_write> clusterLightIndices: array<atomic<u32>>;
+@group(0) @binding(1) var<storage, read_write> clusterGrid: array<vec2<u32>>;
+@group(0) @binding(2) var<storage, read_write> clusterStats: array<u32>;
 @compute @workgroup_size(${String(PREFIX_WORKGROUP_SIZE)})
 fn main(@builtin(global_invocation_id) id: vec3<u32>) {
-    if (id.x >= frameData.counts.z) { return; }
-    atomicStore(&clusterLightIndices[id.x], 0xffffffffu);
+    let count = frameData.cluster.x * frameData.cluster.y * frameData.cluster.z;
+    if (id.x < count) { clusterGrid[id.x] = vec2<u32>(0u); }
+    if (id.x == 0u) {
+        clusterStats[0] = frameData.counts.w;
+        clusterStats[1] = 0u;
+        clusterStats[2] = 0u;
+        clusterStats[3] = count;
+    }
 }`,
         workgroupSize: [PREFIX_WORKGROUP_SIZE],
         bindings: [
             { name: 'frameData', group: 0, binding: 0, kind: 'read-only-storage-buffer' },
             {
-                name: 'clusterLightIndices',
+                name: 'clusterGrid',
                 group: 0,
                 binding: 1,
+                kind: 'storage-buffer',
+                access: 'write-discard'
+            },
+            {
+                name: 'clusterStats',
+                group: 0,
+                binding: 2,
                 kind: 'storage-buffer',
                 access: 'write-discard'
             }

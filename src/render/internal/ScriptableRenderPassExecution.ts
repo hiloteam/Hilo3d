@@ -1,3 +1,4 @@
+import { SceneDrawView } from './SceneDrawView';
 import {
     configureScriptablePass,
     type ScriptablePassAdapterTarget
@@ -101,6 +102,7 @@ import type { ScriptableRenderPipelineResources } from './ScriptableRenderPipeli
 import type { ScriptableRenderPipelineContextImpl } from './ScriptableRenderPipelineContext';
 
 interface RendererListRange {
+    readonly view: SceneDrawView;
     handle: RendererListHandle;
     start: number;
     count: number;
@@ -900,6 +902,7 @@ export class ScriptablePassSlot implements ScriptablePassAdapterTarget {
             this.#copyDeclarationCount = 0;
             this.#bufferCopyDeclarationCount = 0;
             this.#bufferClearDeclarationCount = 0;
+            for (const range of this.ranges) range.view.release();
             this.#rangeCount = 0;
             this.writtenBufferRecords.clear();
             this.completeBufferRecords.clear();
@@ -965,23 +968,20 @@ export class ScriptablePassSlot implements ScriptablePassAdapterTarget {
         for (const list of this.rendererListHandles) {
             let range = this.ranges[this.#rangeCount];
             if (range === undefined) {
-                range = { handle: list, start: 0, count: 0 };
+                range = { handle: list, start: 0, count: 0, view: new SceneDrawView() };
                 this.ranges.push(range);
             }
             range.handle = list;
-            range.start = this.draw.drawCount;
-            owner.appendRendererListDraws(
+            owner.declareRendererList(
+                range.view,
                 list,
                 this.draw,
                 this.executionViewport,
                 this.targetDescriptor,
                 this.#sceneStorageVariant,
-                this.#sceneStoragePreparation,
-                this.#activeSceneTexture ? this.#sceneTexturePreparation : null,
-                this.#sceneUniformBlocks,
+                this.#sceneTexturePreparation.bindingName === 'u_gtaoTexture',
                 this.#subsurfaceScattering
             );
-            range.count = this.draw.drawCount - range.start;
             this.#rangeCount++;
         }
         this.draw.declare(builder, false);
@@ -1611,6 +1611,22 @@ export class ScriptablePassSlot implements ScriptablePassAdapterTarget {
         const pass = this.requirePass();
         const parameters = this.requireParameters();
         this.requireOwner().services.recordScriptablePass(1);
+        for (let index = 0; index < this.#rangeCount; index++) {
+            const range = this.ranges[index];
+            if (!range) throw new Error('Missing renderer-list range');
+            range.start = this.draw.drawCount;
+            this.requireOwner().appendRendererListDraws(
+                range.view,
+                range.handle,
+                this.draw,
+                this.targetDescriptor,
+                this.#sceneStorageVariant,
+                this.#sceneStoragePreparation,
+                this.#activeSceneTexture ? this.#sceneTexturePreparation : null,
+                this.#sceneUniformBlocks
+            );
+            range.count = this.draw.drawCount - range.start;
+        }
         this.prepareTextureCopies(context);
         this.prepareBufferCommands(context);
         if (this.#activeComputeDispatch) {

@@ -689,7 +689,7 @@ void main() {
     ${baseColorMap === null ? '' : `baseColorSample = ${materialSample(baseColorMap)};`}
     float coverageAlpha = baseColorSample.a * opacity;
     ${opacityMap === null ? '' : `coverageAlpha *= ${materialSample(opacityMap)}.r;`}
-    if (coverageAlpha < ${String(variant.alphaCutoff)}) discard;
+    if (coverageAlpha < materials.values[materialBase + 3u].y) discard;
     ${temporalFragmentWrite}
 }`,
         bindings
@@ -895,7 +895,7 @@ void main() {
     float coverageAlpha = materials.values[materialBase + 3u].x;
     ${baseColorMap === null ? '' : `coverageAlpha *= ${materialSample(baseColorMap)}.a;`}
     ${opacityMap === null ? '' : `coverageAlpha *= ${materialSample(opacityMap)}.r;`}
-    if (coverageAlpha < ${String(variant.alphaCutoff)}) discard;`
+    if (coverageAlpha < materials.values[materialBase + 3u].y) discard;`
             : ''
     }
 }`,
@@ -1715,7 +1715,7 @@ void main() {
     ${baseColorMap === null ? '' : `baseColorSample = ${materialSample(baseColorMap)};`}
     float coverageAlpha = baseColorSample.a * opacity;
     ${opacityMap === null ? '' : `coverageAlpha *= ${materialSample(opacityMap)}.r;`}
-    ${variant.coverageMode === 'mask' ? `if (coverageAlpha < ${String(variant.alphaCutoff)}) discard;` : ''}
+    ${variant.coverageMode === 'mask' ? `if (coverageAlpha < materials.values[materialBase + 3u].y) discard;` : ''}
     vec3 emissionSample = vec3(1.0);
     ${emissionMap === null ? '' : `emissionSample = ${materialSample(emissionMap)}.rgb;`}
     float metallic = baseMetallic.a;
@@ -2028,7 +2028,7 @@ void main() {
     ${baseColorMap === null ? '' : `baseColorSample = ${materialSample(baseColorMap)};`}
     float coverageAlpha = baseColorSample.a * opacity;
     ${opacityMap === null ? '' : `coverageAlpha *= ${materialSample(opacityMap)}.r;`}
-    ${variant.coverageMode === 'mask' ? `if (coverageAlpha < ${String(variant.alphaCutoff)}) discard;` : ''}
+    ${variant.coverageMode === 'mask' ? `if (coverageAlpha < materials.values[materialBase + 3u].y) discard;` : ''}
     float metallic = baseMetallic.a;
     ${metallicMap === null ? '' : `metallic *= ${materialSample(metallicMap)}.r;`}
     float roughness = emissionRoughness.a;

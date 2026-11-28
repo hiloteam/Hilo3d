@@ -233,6 +233,7 @@ describe('packPBRGPUMaterialRecord', () => {
         const material = new PBRMaterial({
             temporalReactiveFactor: 0.65,
             opacity: 0.35,
+            coverage: { mode: 'mask', cutoff: 0.42 },
             baseColorMap: {
                 texture: new Texture({ uv: 1 }),
                 uvSet: 1,
@@ -248,6 +249,7 @@ describe('packPBRGPUMaterialRecord', () => {
         const values = new Float32Array(target.buffer);
         expect(values[11]).toBeCloseTo(0.65);
         expect(values[12]).toBeCloseTo(0.35);
+        expect(values[13]).toBeCloseTo(0.42);
         const matrix = transform.elements;
         expect(Array.from(values.slice(16, 28))).toEqual([
             matrix[0],

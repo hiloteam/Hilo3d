@@ -105,7 +105,10 @@ function packPage(page: Readonly<MeshletGeometryPage>, byteOffset: number): Uint
 
 function cullShader(hiZLevels: number, temporal: boolean, shadow: boolean): ComputeShader {
     const bufferCount = temporal ? 10 : 7;
-    const { textureDeclarations, textureSample } = gpuSceneHiZSource(hiZLevels, bufferCount);
+    const { frameDeclaration, frameAccess, textureDeclarations, textureSample } = gpuSceneHiZSource(
+        hiZLevels,
+        bufferCount
+    );
     const bindings: ComputeShaderBinding[] = [
         { name: 'frameData', group: 0, binding: 0, kind: 'read-only-storage-buffer' },
         { name: 'objects', group: 0, binding: 1, kind: 'read-only-storage-buffer' },
@@ -150,7 +153,7 @@ function cullShader(hiZLevels: number, temporal: boolean, shadow: boolean): Comp
     return new ComputeShader({
         label: `Meshlet ${shadow ? 'shadow' : 'scene'} group LOD, cluster cull and bounded compact`,
         source: `${FRAME_WGSL}
-@group(0) @binding(0) var<storage, read> frameData: FrameData;
+${frameDeclaration}
 @group(0) @binding(1) var<storage, read> objects: array<ObjectRecord>;
 @group(0) @binding(2) var<storage, read_write> selected: array<u32>;
 @group(0) @binding(3) var<storage, read_write> fallbackIndirect: array<atomic<u32>>;
@@ -178,11 +181,11 @@ fn conservativeScale(model: mat4x4<f32>) -> f32 {
 fn selectedPage(group: u32, model: mat4x4<f32>) -> u32 {
     let base = 16u + group * 8u;
     let lodOffset = geometry[base+4u]; let lodCount = geometry[base+5u];
-    let viewCenter = frameData.view * model * vec4<f32>(v3(base), 1.0);
+    let viewCenter = ${frameAccess}.view * model * vec4<f32>(v3(base), 1.0);
     let scale = conservativeScale(model);
     let radius = f(base+3u)*scale;
-    let pixels = max(abs(frameData.projection[0][0])*frameData.viewport.z, abs(frameData.projection[1][1])*frameData.viewport.w) * 0.5;
-    let distance = max(-viewCenter.z-radius, frameData.depth.x);
+    let pixels = max(abs(${frameAccess}.projection[0][0])*${frameAccess}.viewport.z, abs(${frameAccess}.projection[1][1])*${frameAccess}.viewport.w) * 0.5;
+    let distance = max(-viewCenter.z-radius, ${frameAccess}.depth.x);
     var chosen = 0u;
     for (var level = 0u; level < lodCount; level++) {
         let entry = lodOffset + level*4u;
@@ -198,7 +201,7 @@ fn clusterVisible(cluster: u32, object: ObjectRecord, model: mat4x4<f32>) -> boo
     let center = (model*vec4<f32>(v3(cluster),1.0)).xyz;
     let radius = f(cluster+3u)*conservativeScale(model);
     if ((object.metadata.z & ${String(OBJECT_FRUSTUM_CULLING_FLAG)}u) != 0u) {
-        let m = transpose(frameData.currentViewProjection);
+        let m = transpose(${frameAccess}.currentViewProjection);
         let planes = array<vec4<f32>,6>(m[3]+m[0], m[3]-m[0], m[3]+m[1], m[3]-m[1], m[3]+m[2], m[3]-m[2]);
         for (var plane=0u; plane<6u; plane++) {
             let p = planes[plane];
@@ -213,7 +216,7 @@ fn clusterVisible(cluster: u32, object: ObjectRecord, model: mat4x4<f32>) -> boo
         let scale2=dot(a,a); let epsilon=max(scale2,0.00001)*0.00001;
         let uniformScale=abs(dot(b,b)-scale2)<epsilon && abs(dot(c,c)-scale2)<epsilon && abs(dot(a,b))<epsilon && abs(dot(a,c))<epsilon && abs(dot(b,c))<epsilon && dot(cross(a,b),c)>0.0;
         if (uniformScale) {
-            let viewModel=frameData.view*model;
+            let viewModel=${frameAccess}.view*model;
             let apex=(viewModel*vec4<f32>(v3(cluster+4u),1.0)).xyz;
             let axis=normalize((viewModel*vec4<f32>(v3(cluster+8u),0.0)).xyz);
             if (length(apex)>0.00001 && dot(normalize(apex),axis)>=f(cluster+7u)) { return false; }
@@ -222,14 +225,14 @@ fn clusterVisible(cluster: u32, object: ObjectRecord, model: mat4x4<f32>) -> boo
     if (geometry[7u] != 0u && (object.metadata.z & ${String(OBJECT_HIZ_STABLE_FLAG)}u)!=0u) {
         let previousModel=objectPreviousModel(object);
         let previousCenter=(previousModel*vec4<f32>(v3(cluster),1.0)).xyz;
-        if (occludedByPreviousHiZ(frameData,previousCenter,f(cluster+3u)*conservativeScale(previousModel))) { return false; }
+        if (occludedByPreviousHiZ(${frameAccess},previousCenter,f(cluster+3u)*conservativeScale(previousModel))) { return false; }
     }`
     }
     return true;
 }
 @compute @workgroup_size(${String(CULL_WORKGROUP_SIZE)})
 fn main(@builtin(global_invocation_id) id: vec3<u32>) {
-    if (id.x>=frameData.counts.x || id.x>=frameData.budgets.x) { return; }
+    if (id.x>=${frameAccess}.counts.x || id.x>=${frameAccess}.budgets.x) { return; }
     let object=objects[id.x];
     if (object.metadata.x!=geometry[0u] || selected[id.x]==0xffffffffu) { return; }
     let model=objectModel(object);

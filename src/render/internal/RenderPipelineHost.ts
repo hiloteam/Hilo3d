@@ -23,7 +23,8 @@ import type {
     RenderPipelineContext,
     RenderPipelineFactory,
     RenderPipelineInvocationPolicy,
-    RenderPipelineRequirements
+    RenderPipelineRequirements,
+    StorageGraphicsScenePipelineWarmup
 } from '../pipeline/RenderPipeline';
 import { snapshotRenderPipelineInvocationPolicy } from '../pipeline/RenderPipelineFactory';
 import { assertSynchronousResult } from './ScriptableRenderPipelineValidation';
@@ -87,7 +88,8 @@ export interface RenderPipelineHostLifecycle {
     createPipelineStorageBuffer(descriptor: Readonly<StorageBufferDescriptor>): StorageBuffer;
     warmupStorageGraphicsShaders(
         shaders: readonly StorageGraphicsShader[],
-        batchSize?: number
+        batchSize?: number,
+        pipelines?: readonly StorageGraphicsScenePipelineWarmup[]
     ): Promise<void>;
     createPipelineContext(
         scene: RendererScene,
@@ -216,10 +218,15 @@ export class RenderPipelineHost {
                         },
                         warmupStorageGraphicsShaders: (
                             shaders: readonly StorageGraphicsShader[],
-                            batchSize?: number
+                            batchSize?: number,
+                            pipelines?: readonly StorageGraphicsScenePipelineWarmup[]
                         ): Promise<void> => {
                             assertCreationActive();
-                            return this.lifecycle.warmupStorageGraphicsShaders(shaders, batchSize);
+                            return this.lifecycle.warmupStorageGraphicsShaders(
+                                shaders,
+                                batchSize,
+                                pipelines
+                            );
                         }
                     })
                 );
@@ -275,6 +282,12 @@ export class RenderPipelineHost {
 
     adoptReplacementDevice(deviceCapabilities: RHICapabilities): void {
         this.#capabilities = this.createValidatedReplacementCapabilities(deviceCapabilities);
+    }
+
+    /** Frame-owned uploads stay open while live passes prepare, after graph recording ends. */
+    get activeUploads(): RenderGraphFrame['uploads'] {
+        if (!this.#recording) throw new Error('Renderer uploads require an active frame');
+        return this.#frame.uploads;
     }
 
     requireActiveScope(): RenderGraphFrameBuildScope {

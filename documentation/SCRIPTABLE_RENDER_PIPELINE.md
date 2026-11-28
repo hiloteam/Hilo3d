@@ -125,6 +125,16 @@ Texture view reuse still aggregates every requested parent usage. Read, copy, st
 roles share a view only when they resolve to the same physical texture; MSAA attachment and resolve
 textures remain distinct.
 
+Renderer lists declare sampled target dependencies and capture their membership, raster view,
+lighting and effective materials during recording. The graph prepares draw packets, pipelines and
+GPU binding sets for surviving scene passes. Staged uploads are validated after live-pass
+preparation and before the RHI command frame begins.
+
+Creation-time `warmupStorageGraphicsShaders` accepts an optional third argument of
+`StorageGraphicsScenePipelineWarmup` descriptors. Supply a representative mesh, shader, role and
+attachment formats to populate the same renderer-local pipeline cache used by scene draws. Clustered
+material manifests provide those descriptors automatically.
+
 ## Shader and performance contract
 
 Portable raster uses GLSL ES 3.00, std140 blocks, semantic material roles and the common preprocess
