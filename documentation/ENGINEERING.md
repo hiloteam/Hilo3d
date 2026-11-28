@@ -724,9 +724,11 @@ See [asset streaming](./ASSET_STREAMING.md) for budgets and remaining A0 work.
 
 ## SRP performance diagnostics
 
-`npm run benchmark:srp:collect` records fixed default/post-process/custom shared-renderer workloads
-with real submissions and pixels. `npm run benchmark:srp:compare` checks complete same-workload
-captures across commits. See the independent [SRP protocol](../benchmarks/srp/README.md) for local
-diagnostic versus audited candidate modes, CPU allocation sampling, GPU timestamp boundaries and
-transient-memory estimates. These commands do not change or enroll the existing immutable RHI
-baseline.
+`npm run benchmark:srp:collect -- --list` lists the shared-renderer workloads. They cover Forward,
+post-processing, custom fullscreen passes, masked PBR material switches, shared wireframe geometry
+and a pair of renderer-list workloads with identical output and different numbers of recorded
+passes. Each measures real submissions and checks pixels. `npm run benchmark:srp:compare` checks
+complete same-workload captures across commits. See the independent
+[SRP protocol](../benchmarks/srp/README.md) for local diagnostic versus audited candidate modes, CPU
+allocation sampling, GPU timestamp boundaries and transient-memory estimates. These commands do not
+change or enroll the existing immutable RHI baseline.

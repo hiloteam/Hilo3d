@@ -40,6 +40,16 @@ export function summarizeSRPSamples(values: readonly number[]): {
     };
 }
 
+/** GPU pass time is available for every sampled frame or absent for a whole capture. */
+export function summarizeSRPGpuSamples(
+    values: readonly (number | null)[]
+): ReturnType<typeof summarizeSRPSamples> | null {
+    if (values.length > 0 && values.every(value => value === null)) return null;
+    const timings = values.filter((value): value is number => value !== null);
+    if (timings.length !== values.length) throw new Error('Incomplete SRP GPU timings');
+    return summarizeSRPSamples(timings);
+}
+
 function record(value: unknown): Record<string, unknown> {
     if (value === null || typeof value !== 'object' || Array.isArray(value))
         throw new Error('Malformed SRP allocation profile');
