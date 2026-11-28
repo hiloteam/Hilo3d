@@ -79,7 +79,6 @@ export interface PBRMaterialVariant {
     readonly normalUV: 0 | 1 | null;
     readonly occlusionInMetallicRoughness: boolean;
     readonly coverageMode: 'opaque' | 'mask';
-    readonly alphaCutoff: number;
 }
 
 export function bucketMaterialIssue(material: PBRMaterial): string | null {
@@ -150,7 +149,7 @@ export function bucketMaterialIssue(material: PBRMaterial): string | null {
         return `uses unsupported ${textureFeature}`;
     }
     for (const definition of PBR_TEXTURE_ROLES) {
-        const texture = materialTexture(material, definition.role);
+        const texture = material.getTextureSlot(definition.slotName)?.texture ?? null;
         if (texture !== null && texture.target !== TEXTURE_2D) {
             return `requires ${definition.role} to be a 2D texture`;
         }
@@ -242,19 +241,20 @@ export const PBR_TEXTURE_ROLES: readonly Readonly<{
     })
 ]);
 
-function materialTexture(material: PBRMaterial, role: PBRTextureRole): Texture<unknown> | null {
-    const definition = PBR_TEXTURE_ROLES.find(candidate => candidate.role === role);
-    if (definition === undefined) throw new Error(`Unknown clustered PBR texture role ${role}`);
-    return material.getTextureSlot(definition.slotName)?.texture ?? null;
-}
+const materialVariants = new WeakMap<
+    PBRMaterial,
+    { revision: number; variant: Readonly<PBRMaterialVariant> }
+>();
 
 export function pbrMaterialVariant(material: PBRMaterial): Readonly<PBRMaterialVariant> {
+    const cached = materialVariants.get(material);
+    if (cached?.revision === material.revision) return cached.variant;
     const textures: PBRTextureBinding[] = [];
     let usesUV0 = false;
     let usesUV1 = false;
     let normalUV: 0 | 1 | null = null;
     for (const definition of PBR_TEXTURE_ROLES) {
-        const texture = materialTexture(material, definition.role);
+        const texture = material.getTextureSlot(definition.slotName)?.texture ?? null;
         if (texture === null) continue;
         const uv = material.getTextureSlot(definition.slotName)?.uvSet ?? 0;
         usesUV0 ||= uv === 0;
@@ -272,11 +272,10 @@ export function pbrMaterialVariant(material: PBRMaterial): Readonly<PBRMaterialV
     }
     const occlusionInMetallicRoughness = material.isOcclusionInMetallicRoughnessMap;
     const coverageMode = material.coverage.mode === 'mask' ? 'mask' : 'opaque';
-    const alphaCutoff = material.coverage.mode === 'opaque' ? 0 : material.coverage.cutoff;
-    return Object.freeze({
+    const variant = Object.freeze({
         key: [
             occlusionInMetallicRoughness ? 'mrao' : 'separate-ao',
-            coverageMode === 'mask' ? `mask:${alphaCutoff.toString()}` : 'opaque',
+            coverageMode,
             ...textures.map(binding => `${binding.role}:${String(binding.uv)}`)
         ].join('|'),
         textures: Object.freeze(textures),
@@ -284,9 +283,10 @@ export function pbrMaterialVariant(material: PBRMaterial): Readonly<PBRMaterialV
         usesUV1,
         normalUV,
         occlusionInMetallicRoughness,
-        coverageMode,
-        alphaCutoff
+        coverageMode
     });
+    materialVariants.set(material, { revision: material.revision, variant });
+    return variant;
 }
 
 function textureAddressMode(value: number): ComputeSamplerAddressMode {

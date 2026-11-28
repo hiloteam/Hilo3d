@@ -3,6 +3,8 @@ import {
     DEFAULT_MATERIAL_TEXTURE_CHANNELS,
     MaterialDefinition,
     type MaterialCompositing,
+    materialBlendSignature,
+    materialPipelineStateSignature,
     type MaterialCoverage,
     type MaterialCullMode,
     type MaterialFamily,
@@ -49,20 +51,6 @@ function textureInput(value: BuiltInTextureSlotRequest['value']): MaterialTextur
     return 'texture' in value ? value : { texture: value };
 }
 
-function stateSignature(state: Readonly<MaterialPipelineState>): string {
-    return [
-        state.frontFace,
-        state.wireframe ? 1 : 0,
-        state.cullMode,
-        state.depthTest ? 1 : 0,
-        state.depthWrite ? 1 : 0,
-        state.depthCompare,
-        state.depthRange[0],
-        state.depthRange[1],
-        state.alphaToCoverage ? 1 : 0
-    ].join(',');
-}
-
 function policySignature(coverage: MaterialCoverage, compositing: MaterialCompositing): string {
     const coverageKey =
         coverage.mode === 'opaque' ? 'opaque' : `${coverage.mode}:${String(coverage.cutoff)}`;
@@ -75,7 +63,7 @@ function policySignature(coverage: MaterialCoverage, compositing: MaterialCompos
         case 'alpha-blend':
             return `${coverageKey}|alpha:${compositing.premultiplied ? 'premultiplied' : 'straight'}`;
         case 'custom':
-            return `${coverageKey}|custom:${compositing.depthWrite ? 'write' : 'read'}`;
+            return `${coverageKey}|custom:${compositing.depthWrite ? 'write' : 'read'}:${materialBlendSignature(compositing.blend)}`;
     }
 }
 
@@ -260,11 +248,11 @@ export function getBuiltInMaterialDefinition(
     const slotKey = slots
         .map(
             slot =>
-                `${String(slot.index)}:${slot.name}:${slot.encoding}:${slot.channels.join('.')}:${slot.uvSets.join('.')}`
+                `${String(slot.index)}:${slot.name}:${slot.presence}:${slot.viewDimension}:${slot.encoding}:${slot.channels.join('.')}:${slot.uvSets.join('.')}`
         )
         .join(',');
     const profiles = request.profiles ?? (['portable'] as const);
-    const id = `builtin:${request.family}|${featureKey}|${slotKey}|${policySignature(coverage, compositing)}|${stateSignature(state)}|${profiles.join(',')}`;
+    const id = `builtin:${request.family}|${featureKey}|${slotKey}|${policySignature(coverage, compositing)}|${materialPipelineStateSignature(state)}|${profiles.join(',')}`;
     let definition = definitions.get(id);
     if (definition !== undefined) return definition;
     definition = new MaterialDefinition({

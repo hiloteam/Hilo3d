@@ -484,35 +484,8 @@ class Geometry {
      * 将三角形模式转换为线框模式，即 Material 中的 wireframe
      */
     convertToLinesMode(): void {
-        if (this.mode !== TRIANGLES) {
-            throw new Error('Geometry.convertToLinesMode requires TRIANGLES mode');
-        }
-        if (!this.indices) {
-            throw new Error('Geometry.convertToLinesMode requires index data');
-        }
-        const data = requireUnsignedIndexArray(this.indices);
-        if (data.length % 3 !== 0) {
-            throw new RangeError(
-                `Geometry.convertToLinesMode requires complete index triples; received ${String(data.length)} indices`
-            );
-        }
-        const newIndices = createUnsignedIndexArray(
-            data,
-            this.vertices?.count ?? 0,
-            data.length * 2
-        );
-        let outputIndex = 0;
-        for (let i = 0; i < data.length; i += 3) {
-            const a = readIndex(data, i);
-            const b = readIndex(data, i + 1);
-            const c = readIndex(data, i + 2);
-            newIndices[outputIndex++] = a;
-            newIndices[outputIndex++] = b;
-            newIndices[outputIndex++] = b;
-            newIndices[outputIndex++] = c;
-            newIndices[outputIndex++] = c;
-            newIndices[outputIndex++] = a;
-        }
+        const newIndices = createWireframeIndexArray(this);
+        if (!this.indices) throw new Error('Geometry.convertToLinesMode requires index data');
         this.indices.data = newIndices;
         this.currentIndicesCount = newIndices.length;
         this.mode = LINES;
@@ -1111,4 +1084,38 @@ class Geometry {
         return sum;
     }
 }
+/** @internal Derive line-list indices without changing the source triangle geometry. */
+export function createWireframeIndexArray(geometry: Geometry): UnsignedIndexArray {
+    if (geometry.mode !== TRIANGLES) {
+        throw new Error('Geometry.convertToLinesMode requires TRIANGLES mode');
+    }
+    if (!geometry.indices) {
+        throw new Error('Geometry.convertToLinesMode requires index data');
+    }
+    const data = requireUnsignedIndexArray(geometry.indices);
+    if (data.length % 3 !== 0) {
+        throw new RangeError(
+            `Geometry.convertToLinesMode requires complete index triples; received ${String(data.length)} indices`
+        );
+    }
+    const newIndices = createUnsignedIndexArray(
+        data,
+        geometry.vertices?.count ?? 0,
+        data.length * 2
+    );
+    let outputIndex = 0;
+    for (let i = 0; i < data.length; i += 3) {
+        const a = readIndex(data, i);
+        const b = readIndex(data, i + 1);
+        const c = readIndex(data, i + 2);
+        newIndices[outputIndex++] = a;
+        newIndices[outputIndex++] = b;
+        newIndices[outputIndex++] = b;
+        newIndices[outputIndex++] = c;
+        newIndices[outputIndex++] = c;
+        newIndices[outputIndex++] = a;
+    }
+    return newIndices;
+}
+
 export default Geometry;

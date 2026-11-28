@@ -103,14 +103,9 @@ export interface StorageBufferHost {
     storageBufferDestroyed(buffer: RendererStorageBuffer): void;
 }
 
-interface StorageBufferDirtyRange {
-    readonly firstRevision: number;
-    readonly revision: number;
-    readonly byteOffset: number;
-    readonly byteLength: number;
+interface StorageBufferDirtyRange extends StorageBufferDirtySpan {
+    revision: number;
 }
-
-const MAX_RETAINED_DIRTY_RANGES = 64;
 
 class ImmutableUsageSet implements ReadonlySet<StorageBufferUsage> {
     readonly #values: Set<StorageBufferUsage>;
@@ -357,29 +352,9 @@ export class RendererStorageBuffer implements StorageBuffer {
         return this.#data;
     }
 
-    /** @internal Merge retained CPU writes into caller-owned storage without allocating. */
-    getDirtySpanSince(revision: number, result: StorageBufferDirtySpan): boolean {
-        this.assertRevision(revision);
-        result.byteOffset = 0;
-        result.byteLength = 0;
-        let start = this.byteLength;
-        let end = 0;
-        for (const update of this.#dirtyRanges) {
-            if (update.revision <= revision) continue;
-            // A compacted record can only answer queries made before all of its writes. The
-            // renderer cache acknowledges every successful submission, so its normal query is
-            // always on that safe boundary. Returning false keeps other internal callers
-            // conservative instead of treating an over-inclusive range as exact.
-            if (revision >= update.firstRevision) return false;
-            if (update.byteOffset < start) start = update.byteOffset;
-            const updateEnd = update.byteOffset + update.byteLength;
-            if (updateEnd > end) end = updateEnd;
-        }
-        if (end > start) {
-            result.byteOffset = Math.floor(start / 4) * 4;
-            result.byteLength = Math.ceil(end / 4) * 4 - result.byteOffset;
-        }
-        return true;
+    /** @internal Disjoint aligned CPU writes outstanding since the last submission or recovery. */
+    get pendingWrites(): readonly Readonly<StorageBufferDirtySpan>[] {
+        return this.#dirtyRanges;
     }
 
     /** @internal Forget CPU writes incorporated into a committed or deliberately reset GPU baseline. */
@@ -414,34 +389,36 @@ export class RendererStorageBuffer implements StorageBuffer {
 
     private recordDirty(start: number, end: number): void {
         this.#revision += 1;
-        this.#dirtyRanges.push({
-            firstRevision: this.#revision,
-            revision: this.#revision,
-            byteOffset: start,
-            byteLength: end - start
-        });
-        if (this.#dirtyRanges.length <= MAX_RETAINED_DIRTY_RANGES) return;
-
-        // CPU mutation is forbidden while a renderer frame is active. All retained writes are
-        // therefore newer than the last submitted GPU baseline and may be represented by one
-        // conservative union without ever falling back to a whole-buffer shadow upload.
-        const first = this.#dirtyRanges[0];
-        if (first === undefined) return;
-        let byteOffset = first.byteOffset;
-        let byteEnd = first.byteOffset + first.byteLength;
-        for (let index = 1; index < this.#dirtyRanges.length; index += 1) {
-            const update = this.#dirtyRanges[index];
-            if (update === undefined) continue;
-            if (update.byteOffset < byteOffset) byteOffset = update.byteOffset;
-            const updateEnd = update.byteOffset + update.byteLength;
-            if (updateEnd > byteEnd) byteEnd = updateEnd;
+        start = Math.floor(start / 4) * 4;
+        end = Math.ceil(end / 4) * 4;
+        const ranges = this.#dirtyRanges;
+        let first = 0;
+        let upper = ranges.length;
+        while (first < upper) {
+            const middle = Math.floor((first + upper) / 2);
+            const range = ranges[middle];
+            if (range !== undefined && range.byteOffset + range.byteLength < start)
+                first = middle + 1;
+            else upper = middle;
         }
-        this.#dirtyRanges.length = 1;
-        this.#dirtyRanges[0] = {
-            firstRevision: first.firstRevision,
-            revision: this.#revision,
-            byteOffset,
-            byteLength: byteEnd - byteOffset
-        };
+        let after = first;
+        while (after < ranges.length) {
+            const range = ranges[after];
+            if (range === undefined || range.byteOffset > end) break;
+            start = Math.min(start, range.byteOffset);
+            end = Math.max(end, range.byteOffset + range.byteLength);
+            after++;
+        }
+        const retained = ranges[first];
+        if (after > first && retained) {
+            retained.revision = this.#revision;
+            retained.byteOffset = start;
+            retained.byteLength = end - start;
+            if (after > first + 1) ranges.splice(first + 1, after - first - 1);
+        } else {
+            const range = { revision: this.#revision, byteOffset: start, byteLength: end - start };
+            if (first === ranges.length) ranges.push(range);
+            else ranges.splice(first, 0, range);
+        }
     }
 }

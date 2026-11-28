@@ -1,3 +1,4 @@
+import { HiZOccluderDamage } from './internal/HiZOccluderDamage';
 import {
     withShadowCasterGeometry,
     type ShadowCasterGeometryOverride
@@ -82,6 +83,7 @@ import type {
     RenderPipeline,
     RenderPipelineContext,
     RenderPipelineCreateContext,
+    StorageGraphicsScenePipelineWarmup,
     RenderPipelineFactory,
     RenderPipelineInvocationPolicy,
     RenderPipelineRequirements,
@@ -195,6 +197,8 @@ import {
 import {
     PREFIX_WORKGROUP_SIZE,
     FRAME_RECORD_BYTES,
+    HIZ_DAMAGE_WORD_OFFSET,
+    HIZ_DAMAGE_ROWS,
     OBJECT_RECORD_BYTES,
     BUCKET_RECORD_BYTES,
     LIGHT_RECORD_BYTES,
@@ -265,7 +269,7 @@ import {
     CLUSTER_BLOCK_SCAN_PASS,
     CLUSTER_BLOCK_PREFIX_PASS,
     CLUSTER_PREFIX_FINALIZE_PASS,
-    CLUSTER_INDEX_RESET_PASS,
+    CLUSTER_EMPTY_GRID_PASS,
     CLUSTER_LIGHT_WRITE_PASS
 } from './internal/clusteredComputePasses';
 import {
@@ -590,13 +594,6 @@ interface PhysicalBucket {
     readonly tangent0Source: GeometryData | null;
     readonly tangent1Source: GeometryData | null;
     readonly indexSource: GeometryData;
-    positionRevision: number;
-    normalRevision: number;
-    uv0Revision: number;
-    uv1Revision: number;
-    tangent0Revision: number;
-    tangent1Revision: number;
-    indexRevision: number;
     depthPass: GPUDrivenRenderPass;
     shadowPass: GPUDrivenRenderPass;
     virtualShadowPass: GPUDrivenRenderPass | null;
@@ -613,8 +610,10 @@ interface GPUSceneObjectRecord {
     readonly slot: number;
     logicalBucket: number;
     seenFrame: number;
-    pendingWorldVersion: number;
-    committedWorldVersion: number;
+    pendingObject: boolean;
+    committedBucket: number;
+    pendingLayer: number;
+    committedLayer: number;
     pendingFrustumTest: boolean;
     committedFrustumTest: boolean;
     pendingReceiveShadows: boolean;
@@ -1212,9 +1211,11 @@ function alignedByteLength(value: number): number {
     return Math.ceil(value / 4) * 4;
 }
 
-function copyAlignedData(source: ArrayBufferView): Uint8Array {
+function alignedGeometryBytes(source: ArrayBufferView): Uint8Array {
+    const bytes = new Uint8Array(source.buffer, source.byteOffset, source.byteLength);
+    if (source.byteLength % 4 === 0) return bytes;
     const result = new Uint8Array(alignedByteLength(source.byteLength));
-    result.set(new Uint8Array(source.buffer, source.byteOffset, source.byteLength));
+    result.set(bytes);
     return result;
 }
 
@@ -1381,6 +1382,7 @@ class ClusteredForwardPlusPipeline implements RenderPipeline {
     readonly #clusterBlockSums: StorageBuffer;
     readonly #clusterBlockOffsets: StorageBuffer;
     readonly #clusterLightIndices: StorageBuffer;
+    readonly #emptyLightIndices: StorageBuffer;
     readonly #clusterStats: StorageBuffer;
     readonly #visibleBucketCapacity: number;
     readonly #physicalBuckets: readonly PhysicalBucket[];
@@ -1404,6 +1406,9 @@ class ClusteredForwardPlusPipeline implements RenderPipeline {
     #meshletGeometryChanged = false;
     readonly #meshletShadowGeometry = new Map<Mesh, Readonly<ShadowCasterGeometryOverride>>();
     readonly #logicalBounds: readonly LogicalBucketBounds[];
+    readonly #vertexStreams = new Map<GeometryData, StorageBuffer>();
+    readonly #indexStreams = new Map<GeometryData, StorageBuffer>();
+    readonly #streamRevisions = new Map<StorageBuffer, number>();
     readonly #logicalBucketByGeometry = new Map<Geometry, Map<PBRMaterial, number>>();
     readonly #logicalGPUCompatible: Uint8Array;
     readonly #gpuManagedMeshes: Mesh[] = [];
@@ -1440,12 +1445,37 @@ class ClusteredForwardPlusPipeline implements RenderPipeline {
     readonly #fallbackTemporalParticipation = new WeakMap<Mesh, number>();
     readonly #pendingFallbackTemporalMeshes = new Set<Mesh>();
     readonly #recordedGPUSceneParticipants = new Set<RenderNodeGPUExtension>();
+    #retryObjects = false;
+    #occludersChanged = false;
+    #committedVisibility = 0;
+    #pendingVisibility = 0;
+    readonly #dirtyObjectSlots: Uint8Array;
+    #firstDirtyObject = Infinity;
+    #endDirtyObject = 0;
+    readonly #fallbackDepthInputs = new Map<
+        Mesh,
+        {
+            seen: number;
+            geometry: Geometry;
+            material: NonNullable<Mesh['material']>;
+            geometryRevision: number;
+            materialRevision: number;
+            positionRevision: number;
+            indexRevision: number;
+            matrix: Float32Array;
+        }
+    >();
+    #coverageChanged = false;
+    readonly #coverageRevisions = new WeakMap<Texture<unknown>, number>();
     readonly #objectByMesh = new Map<Mesh, GPUSceneObjectRecord>();
     readonly #freeObjectSlots: number[] = [];
     readonly #objectData: ArrayBuffer;
     readonly #objectFloats: Float32Array;
     readonly #objectUInts: Uint32Array;
     readonly #frameBytes = new ArrayBuffer(FRAME_RECORD_BYTES);
+    readonly #hiZDamage = new HiZOccluderDamage(
+        new Uint32Array(this.#frameBytes, HIZ_DAMAGE_WORD_OFFSET * 4, HIZ_DAMAGE_ROWS)
+    );
     readonly #frameFloats = new Float32Array(this.#frameBytes);
     readonly #frameUInts = new Uint32Array(this.#frameBytes);
     readonly #shadowFrameBytes = new ArrayBuffer(
@@ -1576,10 +1606,10 @@ class ClusteredForwardPlusPipeline implements RenderPipeline {
         () => new MutableComputeParameters(4, 0)
     );
     readonly #clusterPrefixFinalizePool = new RenderPassParameterPool(
-        () => new MutableComputeParameters(5, 0)
+        () => new MutableComputeParameters(6, 0)
     );
-    readonly #clusterIndexResetPool = new RenderPassParameterPool(
-        () => new MutableComputeParameters(2, 0)
+    readonly #emptyClusterPool = new RenderPassParameterPool(
+        () => new MutableComputeParameters(3, 0)
     );
     readonly #clusterWritePool = new RenderPassParameterPool(
         () => new MutableComputeParameters(5, 0)
@@ -1903,6 +1933,7 @@ class ClusteredForwardPlusPipeline implements RenderPipeline {
             usage: ['storage', 'copy-destination'],
             recovery: 'cpu-shadow'
         });
+        this.#dirtyObjectSlots = new Uint8Array(options.maxObjects);
         this.#objectData = new ArrayBuffer(options.maxObjects * OBJECT_RECORD_BYTES);
         this.#objectFloats = new Float32Array(this.#objectData);
         this.#objectUInts = new Uint32Array(this.#objectData);
@@ -2014,6 +2045,7 @@ class ClusteredForwardPlusPipeline implements RenderPipeline {
                       })
                   });
         this.#logicalGPUCompatible.fill(1);
+        this.#coverageChanged = false;
         this.#indirectArguments = create({
             label: 'GPU Scene fixed bucket indirect arguments',
             byteLength: indirectData.byteLength,
@@ -2056,6 +2088,11 @@ class ClusteredForwardPlusPipeline implements RenderPipeline {
             byteLength: capacity.maxClusterBlocks * 4,
             usage: ['storage'],
             recovery: 'reinitialize'
+        });
+        this.#emptyLightIndices = create({
+            label: 'Clustered empty light indices',
+            byteLength: 4,
+            usage: ['storage']
         });
         this.#clusterLightIndices = create({
             label: 'Clustered Forward+ light index list',
@@ -2212,7 +2249,17 @@ class ClusteredForwardPlusPipeline implements RenderPipeline {
             !this.#hasVirtualIncompatibleShadowCaster;
         this.refreshShadowCompatibility(shadowResources !== null, virtualShadowsActive);
         const frame = this.packFrame(context, renderWidth, renderHeight);
-        context.writeStorageBuffer(this.#frameData, 0, new Uint8Array(this.#frameBytes));
+        context.writeStorageBuffer(
+            this.#frameData,
+            0,
+            new Uint8Array(this.#frameBytes, 0, HIZ_DAMAGE_WORD_OFFSET * 4)
+        );
+        if (this.#hiZDamage.active)
+            context.writeStorageBuffer(
+                this.#frameData,
+                HIZ_DAMAGE_WORD_OFFSET * 4,
+                this.#hiZDamage.rows
+            );
 
         const output = context.graph.importOutput();
         const outputColor = output.color(0);
@@ -2317,12 +2364,10 @@ class ClusteredForwardPlusPipeline implements RenderPipeline {
         const visibleBucketOffsets = context.graph.importStorageBuffer(this.#visibleBucketOffsets);
         const indirect = context.graph.importStorageBuffer(this.#indirectArguments);
         const cullStats = context.graph.importStorageBuffer(this.#cullStats);
-        const tileDepthBounds = context.graph.importStorageBuffer(this.#tileDepthBounds);
-        const clusterCounts = context.graph.importStorageBuffer(this.#clusterCounts);
         const clusterGrid = context.graph.importStorageBuffer(this.#clusterGrid);
-        const clusterBlockSums = context.graph.importStorageBuffer(this.#clusterBlockSums);
-        const clusterBlockOffsets = context.graph.importStorageBuffer(this.#clusterBlockOffsets);
-        const clusterIndices = context.graph.importStorageBuffer(this.#clusterLightIndices);
+        const clusterIndices = context.graph.importStorageBuffer(
+            this.#localLightCount === 0 ? this.#emptyLightIndices : this.#clusterLightIndices
+        );
         const clusterStats = context.graph.importStorageBuffer(this.#clusterStats);
 
         const histories = this.acquireHiZ(context);
@@ -2346,7 +2391,12 @@ class ClusteredForwardPlusPipeline implements RenderPipeline {
         // Reinitialize-policy buffers have undefined contents after device recovery. Clear the
         // complete allocation so the first recovered frame is valid even when the active viewport
         // uses only a prefix of the configured maximum cluster capacity.
-        clear.add(clusterCounts, 0, this.#clusterCounts.byteLength);
+        if (this.#localLightCount > 0)
+            clear.add(
+                context.graph.importStorageBuffer(this.#clusterCounts),
+                0,
+                this.#clusterCounts.byteLength
+            );
         clear.add(cullStats, 0, STATS_BYTES);
         if (currentVisibility !== null && currentVisibilityBuffer !== null) {
             clear.add(currentVisibility, 0, currentVisibilityBuffer.byteLength);
@@ -2442,11 +2492,7 @@ class ClusteredForwardPlusPipeline implements RenderPipeline {
             frameBuffer,
             lights,
             sceneDepth,
-            tileDepthBounds,
-            clusterCounts,
             clusterGrid,
-            clusterBlockSums,
-            clusterBlockOffsets,
             clusterIndices,
             clusterStats
         });
@@ -2852,6 +2898,8 @@ class ClusteredForwardPlusPipeline implements RenderPipeline {
 
     frameSubmitted(frameIndex: number): void {
         if (frameIndex !== this.#lastRecordedFrame) return;
+        this.#retryObjects = false;
+        this.#committedVisibility = this.#pendingVisibility;
         const committedSubmission = this.#submissionIndex + 1;
         for (const shader of this.#pendingMaterialVariants) {
             this.#activeMaterialVariants.add(shader);
@@ -2874,9 +2922,10 @@ class ClusteredForwardPlusPipeline implements RenderPipeline {
         this.#pendingFallbackTemporalMeshes.clear();
         for (const record of this.#objectByMesh.values()) {
             if (record.seenFrame !== this.#frameSerial) continue;
-            if (record.pendingWorldVersion >= 0) {
+            if (record.pendingObject) {
                 record.committedMatrix.set(record.pendingMatrix);
-                record.committedWorldVersion = record.pendingWorldVersion;
+                record.committedBucket = record.logicalBucket;
+                record.committedLayer = record.pendingLayer;
                 record.committedFrustumTest = record.pendingFrustumTest;
                 record.committedReceiveShadows = record.pendingReceiveShadows;
                 record.committedCastShadows = record.pendingCastShadows;
@@ -2886,7 +2935,7 @@ class ClusteredForwardPlusPipeline implements RenderPipeline {
                 record.committedMotionHistoryValid = record.pendingMotionHistoryValid;
                 record.committedShadowChanged = record.pendingShadowChanged;
                 record.committedMaterialRevision = record.pendingMaterialRevision;
-                record.pendingWorldVersion = -1;
+                record.pendingObject = false;
             }
             record.committedHistoryRevision = record.pendingHistoryRevision;
             record.committedSubmission = committedSubmission;
@@ -2916,6 +2965,7 @@ class ClusteredForwardPlusPipeline implements RenderPipeline {
 
     frameDiscarded(frameIndex: number): void {
         if (frameIndex !== this.#lastRecordedFrame) return;
+        this.#retryObjects = true;
         this.#pendingMaterialVariants.clear();
         this.#pendingRejectedMaterialVariants.clear();
         this.#materialDatabase.frameDiscarded(frameIndex);
@@ -2926,7 +2976,7 @@ class ClusteredForwardPlusPipeline implements RenderPipeline {
         this.#recordedGPUSceneParticipants.clear();
         this.#pendingFallbackTemporalMeshes.clear();
         for (const record of this.#objectByMesh.values()) {
-            record.pendingWorldVersion = -1;
+            record.pendingObject = false;
             record.pendingBoundsRevision = -1;
             record.pendingOcclusionStable = false;
             record.pendingMotionChanged = false;
@@ -3097,15 +3147,14 @@ class ClusteredForwardPlusPipeline implements RenderPipeline {
             this.#clusterGrid,
             this.#clusterBlockSums,
             this.#clusterBlockOffsets,
+            this.#emptyLightIndices,
             this.#clusterLightIndices,
             this.#clusterStats
         ];
-        for (const bucket of this.#physicalBuckets) {
-            buffers.push(bucket.position, bucket.normal, bucket.index);
-            for (const stream of [bucket.uv0, bucket.uv1, bucket.tangent0, bucket.tangent1]) {
-                if (stream !== null) buffers.push(stream);
-            }
-        }
+        for (const buffer of this.#streamRevisions.keys()) buffers.push(buffer);
+        this.#streamRevisions.clear();
+        this.#vertexStreams.clear();
+        this.#indexStreams.clear();
         const failures: unknown[] = [];
         for (const meshlets of this.#meshlets) {
             try {
@@ -3180,6 +3229,7 @@ class ClusteredForwardPlusPipeline implements RenderPipeline {
             }
         }
         this.#objectByMesh.clear();
+        this.#fallbackDepthInputs.clear();
         this.#logicalBucketByGeometry.clear();
         this.#onDestroy(this);
         if (failures.length !== 0) {
@@ -3234,48 +3284,33 @@ class ClusteredForwardPlusPipeline implements RenderPipeline {
                     );
                 }
                 const physicalIndex = result.length;
-                const positionData = copyAlignedData(validated.position.data);
-                const normalData = copyAlignedData(validated.normal.data);
-                const indexData = copyAlignedData(validated.index.data);
-                const position = context.createStorageBuffer({
-                    label: `GPU Scene bucket ${String(physicalIndex)} positions`,
-                    byteLength: positionData.byteLength,
-                    usage: ['storage', 'vertex', 'copy-destination'],
-                    initialData: positionData,
-                    recovery: 'cpu-shadow'
-                });
-                const normal = context.createStorageBuffer({
-                    label: `GPU Scene bucket ${String(physicalIndex)} normals`,
-                    byteLength: normalData.byteLength,
-                    usage: ['storage', 'vertex', 'copy-destination'],
-                    initialData: normalData,
-                    recovery: 'cpu-shadow'
-                });
-                const createOptionalVertexStream = (
-                    source: GeometryData | null,
-                    name: string
-                ): StorageBuffer | null => {
-                    if (source === null) return null;
-                    const data = copyAlignedData(source.data);
-                    return context.createStorageBuffer({
+                const stream = (
+                    source: GeometryData,
+                    name: string,
+                    index = false
+                ): StorageBuffer => {
+                    const cache = index ? this.#indexStreams : this.#vertexStreams;
+                    const existing = cache.get(source);
+                    if (existing) return existing;
+                    const data = alignedGeometryBytes(source.data);
+                    const buffer = context.createStorageBuffer({
                         label: `GPU Scene bucket ${String(physicalIndex)} ${name}`,
                         byteLength: data.byteLength,
-                        usage: ['storage', 'vertex', 'copy-destination'],
+                        usage: ['storage', index ? 'index' : 'vertex', 'copy-destination'],
                         initialData: data,
                         recovery: 'cpu-shadow'
                     });
+                    cache.set(source, buffer);
+                    this.#streamRevisions.set(buffer, source.revision);
+                    return buffer;
                 };
-                const uv0 = createOptionalVertexStream(validated.uv0, 'UV0');
-                const uv1 = createOptionalVertexStream(validated.uv1, 'UV1');
-                const tangent0 = createOptionalVertexStream(validated.tangent0, 'tangents0');
-                const tangent1 = createOptionalVertexStream(validated.tangent1, 'tangents1');
-                const index = context.createStorageBuffer({
-                    label: `GPU Scene bucket ${String(physicalIndex)} indices`,
-                    byteLength: indexData.byteLength,
-                    usage: ['storage', 'index', 'copy-destination'],
-                    initialData: indexData,
-                    recovery: 'cpu-shadow'
-                });
+                const position = stream(validated.position, 'positions');
+                const normal = stream(validated.normal, 'normals');
+                const index = stream(validated.index, 'indices', true);
+                const uv0 = validated.uv0 && stream(validated.uv0, 'UV0');
+                const uv1 = validated.uv1 && stream(validated.uv1, 'UV1');
+                const tangent0 = validated.tangent0 && stream(validated.tangent0, 'tangents0');
+                const tangent1 = validated.tangent1 && stream(validated.tangent1, 'tangents1');
                 indirectData[physicalIndex * 5] = validated.index.count;
                 indirectData[physicalIndex * 5 + 1] = 0;
                 indirectData[physicalIndex * 5 + 2] = 0;
@@ -3302,13 +3337,6 @@ class ClusteredForwardPlusPipeline implements RenderPipeline {
                     tangent0Source: validated.tangent0,
                     tangent1Source: validated.tangent1,
                     indexSource: validated.index,
-                    positionRevision: validated.position.revision,
-                    normalRevision: validated.normal.revision,
-                    uv0Revision: validated.uv0?.revision ?? -1,
-                    uv1Revision: validated.uv1?.revision ?? -1,
-                    tangent0Revision: validated.tangent0?.revision ?? -1,
-                    tangent1Revision: validated.tangent1?.revision ?? -1,
-                    indexRevision: validated.index.revision,
                     depthPass: this.createDepthPass(
                         logical,
                         physicalIndex,
@@ -3501,11 +3529,21 @@ class ClusteredForwardPlusPipeline implements RenderPipeline {
 
     private refreshGPUCompatibility(): void {
         this.#logicalGPUCompatible.fill(1);
+        this.#coverageChanged = false;
         const variants: Readonly<PBRMaterialVariant>[] = [];
         for (let logicalIndex = 0; logicalIndex < this.#options.buckets.length; logicalIndex += 1) {
             const bucket = this.#options.buckets[logicalIndex];
             if (bucket === undefined) continue;
-            variants[logicalIndex] = pbrMaterialVariant(bucket.material);
+            const variant = pbrMaterialVariant(bucket.material);
+            variants[logicalIndex] = variant;
+            for (const { texture } of coverageTextures(variant)) {
+                if (
+                    texture.autoUpdate ||
+                    this.#coverageRevisions.get(texture) !== texture.updateRevision
+                )
+                    this.#coverageChanged = true;
+                this.#coverageRevisions.set(texture, texture.updateRevision);
+            }
             if (
                 bucketMaterialIssue(bucket.material) !== null ||
                 requireBucketPassState(bucket.material, 'forward').frontFace !== bucket.frontFace ||
@@ -3550,6 +3588,8 @@ class ClusteredForwardPlusPipeline implements RenderPipeline {
             const logical = this.#options.buckets[bucket.logicalIndex];
             const variant = variants[bucket.logicalIndex];
             if (logical === undefined || variant === undefined) continue;
+            // Bindings can change while the shader topology and native pipelines stay identical.
+            bucket.materialVariant = variant;
             if (bucket.materialVariantKey === variant.key) continue;
             bucket.depthPass = this.createDepthPass(
                 logical,
@@ -3584,7 +3624,6 @@ class ClusteredForwardPlusPipeline implements RenderPipeline {
                 variant
             );
             bucket.materialVariantKey = variant.key;
-            bucket.materialVariant = variant;
             this.configureMeshletPasses(bucket);
         }
     }
@@ -3617,8 +3656,12 @@ class ClusteredForwardPlusPipeline implements RenderPipeline {
     private collectScene(context: RenderPipelineContext): void {
         this.#frameSerial++;
         this.refreshLogicalBounds();
-        let dirtyStart = this.#options.maxObjects;
-        let dirtyEnd = 0;
+        this.#hiZDamage.reset();
+        this.#pendingVisibility = context.camera.visibility >>> 0;
+        this.#occludersChanged =
+            this.#retryObjects ||
+            this.#coverageChanged ||
+            this.#pendingVisibility !== this.#committedVisibility;
         let activeCount = 0;
         let highWater = 0;
         const cameraVisibility = context.camera.visibility >>> 0;
@@ -3685,8 +3728,10 @@ class ClusteredForwardPlusPipeline implements RenderPipeline {
                                 slot,
                                 logicalBucket: logicalIndex,
                                 seenFrame: this.#frameSerial,
-                                pendingWorldVersion: -1,
-                                committedWorldVersion: -1,
+                                pendingObject: false,
+                                committedBucket: -1,
+                                pendingLayer: 0,
+                                committedLayer: 0,
                                 pendingFrustumTest: node.frustumTest,
                                 committedFrustumTest: node.frustumTest,
                                 pendingReceiveShadows: node.receiveShadows,
@@ -3729,7 +3774,7 @@ class ClusteredForwardPlusPipeline implements RenderPipeline {
                             throw new Error('GPU Scene logical bounds are unavailable');
                         }
                         const transformStable =
-                            record.committedWorldVersion === node.worldMatrixVersion &&
+                            record.committedBucket >= 0 &&
                             !arraysDiffer(record.committedMatrix, node.worldMatrix.elements);
                         const motionChanged = temporalEnabled && !transformStable;
                         const historyRevision = temporalEnabled
@@ -3771,16 +3816,44 @@ class ClusteredForwardPlusPipeline implements RenderPipeline {
                             this.#options.buckets[logicalIndex]?.material.revision ?? -1;
                         const shadowChanged =
                             streamedGeometryChanged ||
-                            record.logicalBucket !== logicalIndex ||
+                            record.committedBucket !== logicalIndex ||
                             !transformStable ||
                             !boundsStable ||
                             record.committedCastShadows !== node.castShadows ||
+                            record.committedLayer !== node.layer >>> 0 ||
                             record.committedMaterialRevision !== materialRevision;
                         const occlusionStable =
                             !streamedGeometryChanged && transformStable && boundsStable;
+                        if (
+                            record.committedBucket >= 0 &&
+                            this.#options.hiZ &&
+                            !this.#occludersChanged
+                        ) {
+                            if (
+                                !boundsStable ||
+                                record.committedBucket !== logicalIndex ||
+                                (node.material?.coverage.mode === 'mask' &&
+                                    record.committedMaterialRevision !== materialRevision)
+                            ) {
+                                this.#occludersChanged = true;
+                            } else if (
+                                (!transformStable || record.committedLayer !== node.layer >>> 0) &&
+                                (record.committedLayer & this.#committedVisibility) !== 0
+                            ) {
+                                this.#hiZDamage.mark(
+                                    this.#committedRasterCameraMatrix,
+                                    record.committedMatrix,
+                                    bounds.center,
+                                    bounds.radius,
+                                    this.#committedDepth[0] ?? 0.1
+                                );
+                            }
+                        }
                         const dirty =
-                            record.logicalBucket !== logicalIndex ||
-                            record.committedWorldVersion !== node.worldMatrixVersion ||
+                            record.committedBucket !== logicalIndex ||
+                            this.#retryObjects ||
+                            !transformStable ||
+                            record.committedLayer !== node.layer >>> 0 ||
                             record.committedFrustumTest !== node.frustumTest ||
                             record.committedReceiveShadows !== node.receiveShadows ||
                             record.committedCastShadows !== node.castShadows ||
@@ -3803,8 +3876,7 @@ class ClusteredForwardPlusPipeline implements RenderPipeline {
                                 shadowChanged,
                                 materialRevision
                             );
-                            dirtyStart = Math.min(dirtyStart, record.slot);
-                            dirtyEnd = Math.max(dirtyEnd, record.slot + 1);
+                            this.markObjectDirty(record.slot);
                         }
                         activeCount++;
                         highWater = Math.max(highWater, record.slot + 1);
@@ -3837,20 +3909,21 @@ class ClusteredForwardPlusPipeline implements RenderPipeline {
             return Node.TRAVERSE_STOP_NONE;
         });
 
+        for (const [mesh, previous] of this.#fallbackDepthInputs) {
+            if (previous.seen === this.#frameSerial) continue;
+            this.#occludersChanged = true;
+            this.#fallbackDepthInputs.delete(mesh);
+        }
         for (const [mesh, record] of this.#objectByMesh) {
             if (record.seenFrame === this.#frameSerial) continue;
             if (record.committedCastShadows) this.#virtualShadows?.invalidateAll();
             const metaOffset = record.slot * (OBJECT_RECORD_BYTES / 4) + 48;
             this.#objectUInts[metaOffset + 2] = 0;
-            dirtyStart = Math.min(dirtyStart, record.slot);
-            dirtyEnd = Math.max(dirtyEnd, record.slot + 1);
+            this.#occludersChanged = true;
+            this.markObjectDirty(record.slot);
             this.#objectByMesh.delete(mesh);
             this.#meshletShadowGeometry.delete(mesh);
             this.#freeObjectSlots.push(record.slot);
-        }
-        highWater = 0;
-        for (const record of this.#objectByMesh.values()) {
-            highWater = Math.max(highWater, record.slot + 1);
         }
         this.#objectCount = activeCount;
         this.#activeObjectHighWater = highWater;
@@ -3858,15 +3931,29 @@ class ClusteredForwardPlusPipeline implements RenderPipeline {
             ...this.#gpuManagedMeshes,
             ...this.#fallbackWithoutMaterialAttributes
         );
-        if (dirtyEnd > dirtyStart) {
-            const byteOffset = dirtyStart * OBJECT_RECORD_BYTES;
-            const byteLength = (dirtyEnd - dirtyStart) * OBJECT_RECORD_BYTES;
+        for (let slot = this.#firstDirtyObject; slot < this.#endDirtyObject;) {
+            if (!this.#dirtyObjectSlots[slot]) {
+                slot++;
+                continue;
+            }
+            const first = slot++;
+            while (slot < this.#endDirtyObject && this.#dirtyObjectSlots[slot]) slot++;
+            const offset = first * OBJECT_RECORD_BYTES;
             context.writeStorageBuffer(
                 this.#objects,
-                byteOffset,
-                new Uint8Array(this.#objectData, byteOffset, byteLength)
+                offset,
+                new Uint8Array(this.#objectData, offset, (slot - first) * OBJECT_RECORD_BYTES)
             );
+            this.#dirtyObjectSlots.fill(0, first, slot);
         }
+        this.#firstDirtyObject = Infinity;
+        this.#endDirtyObject = 0;
+    }
+
+    private markObjectDirty(slot: number): void {
+        this.#dirtyObjectSlots[slot] = 1;
+        this.#firstDirtyObject = Math.min(this.#firstDirtyObject, slot);
+        this.#endDirtyObject = Math.max(this.#endDirtyObject, slot + 1);
     }
 
     private trackFallbackMesh(mesh: Mesh): void {
@@ -3900,6 +3987,83 @@ class ClusteredForwardPlusPipeline implements RenderPipeline {
         } else {
             this.#fallbackHasOpaque = true;
             this.#fallbackOpaqueMeshes.push(mesh);
+            if (this.#options.hiZ && mesh.geometry)
+                this.trackFallbackDepth(mesh, mesh.geometry, material);
+        }
+    }
+
+    private trackFallbackDepth(
+        mesh: Mesh,
+        geometry: Geometry,
+        material: NonNullable<Mesh['material']>
+    ): void {
+        // These potential depth writers can change shape/coverage independently of rigid input revisions.
+        if (
+            geometry.vertices === null ||
+            mesh.isSkinnedMesh ||
+            geometry.isMorphGeometry ||
+            material.definition.getPass('depth-only')?.shader.kind !== 'builtin'
+        )
+            this.#occludersChanged = true;
+        const positionRevision = geometry.vertices?.revision ?? -1;
+        const indexRevision = geometry.indices?.revision ?? -1;
+        let state = this.#fallbackDepthInputs.get(mesh);
+        if (!state) {
+            state = {
+                seen: this.#frameSerial,
+                geometry,
+                material,
+                geometryRevision: geometry.revision,
+                materialRevision: material.revision,
+                positionRevision,
+                indexRevision,
+                matrix: new Float32Array(mesh.worldMatrix.elements)
+            };
+            this.#fallbackDepthInputs.set(mesh, state);
+        } else {
+            const shapeChanged =
+                state.geometry !== geometry ||
+                state.material !== material ||
+                (material.coverage.mode !== 'opaque' &&
+                    state.materialRevision !== material.revision) ||
+                state.geometryRevision !== geometry.revision ||
+                state.positionRevision !== positionRevision ||
+                state.indexRevision !== indexRevision;
+            const moved = arraysDiffer(state.matrix, mesh.worldMatrix.elements);
+            if (shapeChanged || (moved && geometry.positionDecodeMat !== null)) {
+                this.#occludersChanged = true;
+            } else if (moved && !this.#occludersChanged) {
+                const sphere = geometry.getLocalSphereBounds();
+                this.#hiZDamage.mark(
+                    this.#committedRasterCameraMatrix,
+                    state.matrix,
+                    sphere.center,
+                    sphere.radius,
+                    this.#committedDepth[0] ?? 0.1
+                );
+            }
+            if (shapeChanged || moved) {
+                state.geometry = geometry;
+                state.material = material;
+                state.materialRevision = material.revision;
+                state.geometryRevision = geometry.revision;
+                state.positionRevision = positionRevision;
+                state.indexRevision = indexRevision;
+                state.matrix.set(mesh.worldMatrix.elements);
+            }
+            state.seen = this.#frameSerial;
+        }
+        if (material.coverage.mode !== 'opaque') {
+            for (const slot of material.definition.textureSlots) {
+                const texture = material.getTextureSlotByIndex(slot.index)?.texture;
+                if (!texture) continue;
+                if (
+                    texture.autoUpdate ||
+                    this.#coverageRevisions.get(texture) !== texture.updateRevision
+                )
+                    this.#occludersChanged = true;
+                this.#coverageRevisions.set(texture, texture.updateRevision);
+            }
         }
     }
 
@@ -4356,7 +4520,8 @@ class ClusteredForwardPlusPipeline implements RenderPipeline {
             bucket.material
         ).recordIndex;
         matrixElements(mesh.worldMatrix, record.pendingMatrix, 0);
-        record.pendingWorldVersion = mesh.worldMatrixVersion;
+        record.pendingObject = true;
+        record.pendingLayer = mesh.layer >>> 0;
         record.pendingFrustumTest = mesh.frustumTest;
         record.pendingReceiveShadows = mesh.receiveShadows;
         record.pendingCastShadows = mesh.castShadows;
@@ -4395,7 +4560,7 @@ class ClusteredForwardPlusPipeline implements RenderPipeline {
     }
 
     private packShadowFrame(shadowResources: Readonly<RenderPipelineShadowResources> | null): void {
-        this.#frameFloats.fill(0, FRAME_BASE_VEC4_COUNT * 4);
+        this.#frameFloats.fill(0, FRAME_BASE_VEC4_COUNT * 4, HIZ_DAMAGE_WORD_OFFSET);
         if (shadowResources === null) return;
         this.#frameFloats.set(shadowResources.atlasSize, SHADOW_ATLAS_SIZE_VEC4 * 4);
         const metadata = SHADOW_METADATA_VEC4 * 4;
@@ -4556,83 +4721,31 @@ class ClusteredForwardPlusPipeline implements RenderPipeline {
     private syncGeometryDatabases(context: RenderPipelineContext): void {
         for (const bucket of this.#physicalBuckets) {
             if (this.#logicalGPUCompatible[bucket.logicalIndex] !== 1) continue;
-            if (bucket.positionRevision !== bucket.positionSource.revision) {
-                const data = copyAlignedData(bucket.positionSource.data);
-                if (data.byteLength !== bucket.position.byteLength) {
-                    throw new RangeError(
-                        'GPU Scene position buffer size changes require pipeline recreation'
-                    );
-                }
-                context.writeStorageBuffer(bucket.position, 0, data);
-                bucket.positionRevision = bucket.positionSource.revision;
-            }
-            if (bucket.normalRevision !== bucket.normalSource.revision) {
-                const data = copyAlignedData(bucket.normalSource.data);
-                if (data.byteLength !== bucket.normal.byteLength) {
-                    throw new RangeError(
-                        'GPU Scene normal buffer size changes require pipeline recreation'
-                    );
-                }
-                context.writeStorageBuffer(bucket.normal, 0, data);
-                bucket.normalRevision = bucket.normalSource.revision;
-            }
-            bucket.uv0Revision = this.syncOptionalGeometryStream(
-                context,
-                'UV0',
-                bucket.uv0Source,
-                bucket.uv0,
-                bucket.uv0Revision
-            );
-            bucket.uv1Revision = this.syncOptionalGeometryStream(
-                context,
-                'UV1',
-                bucket.uv1Source,
-                bucket.uv1,
-                bucket.uv1Revision
-            );
-            bucket.tangent0Revision = this.syncOptionalGeometryStream(
-                context,
-                'tangent0',
-                bucket.tangent0Source,
-                bucket.tangent0,
-                bucket.tangent0Revision
-            );
-            bucket.tangent1Revision = this.syncOptionalGeometryStream(
-                context,
-                'tangent1',
-                bucket.tangent1Source,
-                bucket.tangent1,
-                bucket.tangent1Revision
-            );
-            if (bucket.indexRevision !== bucket.indexSource.revision) {
-                const data = copyAlignedData(bucket.indexSource.data);
-                if (data.byteLength !== bucket.index.byteLength) {
-                    throw new RangeError(
-                        'GPU Scene index buffer size changes require pipeline recreation'
-                    );
-                }
-                context.writeStorageBuffer(bucket.index, 0, data);
-                bucket.indexRevision = bucket.indexSource.revision;
-            }
+            this.syncGeometryStream(context, bucket.positionSource, bucket.position);
+            this.syncGeometryStream(context, bucket.normalSource, bucket.normal);
+            this.syncGeometryStream(context, bucket.indexSource, bucket.index);
+            this.syncGeometryStream(context, bucket.uv0Source, bucket.uv0);
+            this.syncGeometryStream(context, bucket.uv1Source, bucket.uv1);
+            this.syncGeometryStream(context, bucket.tangent0Source, bucket.tangent0);
+            this.syncGeometryStream(context, bucket.tangent1Source, bucket.tangent1);
         }
     }
 
-    private syncOptionalGeometryStream(
+    private syncGeometryStream(
         context: RenderPipelineContext,
-        name: string,
         source: GeometryData | null,
-        buffer: StorageBuffer | null,
-        revision: number
-    ): number {
-        if (source === null || buffer === null || revision === source.revision) return revision;
-        const data = copyAlignedData(source.data);
-        if (data.byteLength !== buffer.byteLength) {
+        buffer: StorageBuffer | null
+    ): void {
+        if (!source || !buffer || this.#streamRevisions.get(buffer) === source.revision) return;
+        this.#occludersChanged = true;
+        const data = alignedGeometryBytes(source.data);
+        if (data.byteLength !== buffer.byteLength)
             throw new RangeError(
-                `GPU Scene ${name} buffer size changes require pipeline recreation`
+                'GPU Scene geometry stream size changes require pipeline recreation'
             );
-        }
         context.writeStorageBuffer(buffer, 0, data);
-        return source.revision;
+        // StorageBuffer retains the new CPU bytes and outstanding upload through a discarded frame.
+        this.#streamRevisions.set(buffer, source.revision);
     }
 
     private packFrame(
@@ -4682,6 +4795,7 @@ class ClusteredForwardPlusPipeline implements RenderPipeline {
         this.#frameFloats[102] = Math.log(far / near);
         this.#frameFloats[103] = camera.depthMode === 'reversed' ? 1 : 0;
         const cameraOcclusionStable =
+            !this.#occludersChanged &&
             cameraHistoryValid &&
             !arraysDiffer(this.#committedViewMatrix, camera.viewMatrix.elements) &&
             !arraysDiffer(this.#committedProjectionMatrix, camera.projectionMatrix.elements) &&
@@ -4702,7 +4816,12 @@ class ClusteredForwardPlusPipeline implements RenderPipeline {
         this.#frameUInts[115] = this.#lightCount;
         this.#frameUInts[116] = this.#visibleBucketCapacity;
         this.#frameUInts[117] = this.#options.maxLightsPerCluster;
-        this.#frameUInts[118] = cameraOcclusionStable && this.#options.hiZ ? 1 : 0;
+        this.#frameUInts[118] =
+            cameraOcclusionStable && this.#options.hiZ && !this.#hiZDamage.full
+                ? this.#hiZDamage.active
+                    ? 2
+                    : 1
+                : 0;
         this.#frameUInts[119] = camera.visibility >>> 0;
         this.#frameUInts[120] = this.#directionalLightCount;
         this.#frameUInts[121] = this.#localLightCount;
@@ -4769,7 +4888,7 @@ class ClusteredForwardPlusPipeline implements RenderPipeline {
             valid &&= history.valid;
             if (history.valid) previous.push(history.history());
         }
-        const cameraValid = this.#frameUInts[118] === 1;
+        const cameraValid = this.#frameUInts[118] !== 0;
         this.#hiZValid = valid && cameraValid && !this.#meshletGeometryChanged;
         return Object.freeze({
             valid: this.#hiZValid,
@@ -5245,18 +5364,28 @@ class ClusteredForwardPlusPipeline implements RenderPipeline {
             frameBuffer: RenderGraphBufferHandle;
             lights: RenderGraphBufferHandle;
             sceneDepth: RenderGraphTextureHandle;
-            tileDepthBounds: RenderGraphBufferHandle;
-            clusterCounts: RenderGraphBufferHandle;
             clusterGrid: RenderGraphBufferHandle;
-            clusterBlockSums: RenderGraphBufferHandle;
-            clusterBlockOffsets: RenderGraphBufferHandle;
             clusterIndices: RenderGraphBufferHandle;
             clusterStats: RenderGraphBufferHandle;
         }>
     ): void {
+        const blockCount = Math.ceil(resources.frame.clusterCount / PREFIX_WORKGROUP_SIZE);
+        if (this.#localLightCount === 0) {
+            const empty = context.acquirePassParameters(this.#emptyClusterPool);
+            empty.setBuffer(0, resources.frameBuffer);
+            empty.setBuffer(1, resources.clusterGrid);
+            empty.setBuffer(2, resources.clusterStats);
+            empty.setDispatch(blockCount);
+            context.graph.addPass(CLUSTER_EMPTY_GRID_PASS, empty);
+            return;
+        }
+        const tileDepthBounds = context.graph.importStorageBuffer(this.#tileDepthBounds);
+        const clusterCounts = context.graph.importStorageBuffer(this.#clusterCounts);
+        const clusterBlockSums = context.graph.importStorageBuffer(this.#clusterBlockSums);
+        const clusterBlockOffsets = context.graph.importStorageBuffer(this.#clusterBlockOffsets);
         const depth = context.acquirePassParameters(this.#clusterDepthPool);
         depth.setBuffer(0, resources.frameBuffer);
-        depth.setBuffer(1, resources.tileDepthBounds);
+        depth.setBuffer(1, tileDepthBounds);
         depth.setTexture(0, resources.sceneDepth);
         depth.setDispatch(resources.frame.tilesX, resources.frame.tilesY);
         context.graph.addPass(CLUSTER_DEPTH_BOUNDS_PASS, depth);
@@ -5264,49 +5393,41 @@ class ClusteredForwardPlusPipeline implements RenderPipeline {
         const count = context.acquirePassParameters(this.#clusterCountPool);
         count.setBuffer(0, resources.frameBuffer);
         count.setBuffer(1, resources.lights);
-        count.setBuffer(2, resources.tileDepthBounds);
-        count.setBuffer(3, resources.clusterCounts);
+        count.setBuffer(2, tileDepthBounds);
+        count.setBuffer(3, clusterCounts);
         count.setDispatch(Math.max(1, Math.ceil(this.#localLightCount / CULL_WORKGROUP_SIZE)));
         context.graph.addPass(CLUSTER_LIGHT_COUNT_PASS, count);
 
-        const blockCount = Math.ceil(resources.frame.clusterCount / PREFIX_WORKGROUP_SIZE);
         const blockScan = context.acquirePassParameters(this.#clusterBlockScanPool);
         blockScan.setBuffer(0, resources.frameBuffer);
-        blockScan.setBuffer(1, resources.clusterCounts);
+        blockScan.setBuffer(1, clusterCounts);
         blockScan.setBuffer(2, resources.clusterGrid);
-        blockScan.setBuffer(3, resources.clusterBlockSums);
+        blockScan.setBuffer(3, clusterBlockSums);
         blockScan.setDispatch(blockCount);
         context.graph.addPass(CLUSTER_BLOCK_SCAN_PASS, blockScan);
 
         const blockPrefix = context.acquirePassParameters(this.#clusterBlockPrefixPool);
         blockPrefix.setBuffer(0, resources.frameBuffer);
-        blockPrefix.setBuffer(1, resources.clusterBlockSums);
-        blockPrefix.setBuffer(2, resources.clusterBlockOffsets);
+        blockPrefix.setBuffer(1, clusterBlockSums);
+        blockPrefix.setBuffer(2, clusterBlockOffsets);
         blockPrefix.setBuffer(3, resources.clusterStats);
         blockPrefix.setDispatch(1);
         context.graph.addPass(CLUSTER_BLOCK_PREFIX_PASS, blockPrefix);
 
         const finalize = context.acquirePassParameters(this.#clusterPrefixFinalizePool);
         finalize.setBuffer(0, resources.frameBuffer);
-        finalize.setBuffer(1, resources.clusterCounts);
+        finalize.setBuffer(1, clusterCounts);
         finalize.setBuffer(2, resources.clusterGrid);
-        finalize.setBuffer(3, resources.clusterBlockOffsets);
+        finalize.setBuffer(3, clusterBlockOffsets);
         finalize.setBuffer(4, resources.clusterStats);
+        finalize.setBuffer(5, resources.clusterIndices);
         finalize.setDispatch(blockCount);
         context.graph.addPass(CLUSTER_PREFIX_FINALIZE_PASS, finalize);
-
-        const reset = context.acquirePassParameters(this.#clusterIndexResetPool);
-        reset.setBuffer(0, resources.frameBuffer);
-        reset.setBuffer(1, resources.clusterIndices);
-        reset.setDispatch(
-            Math.max(1, Math.ceil(this.#options.maxLightIndices / PREFIX_WORKGROUP_SIZE))
-        );
-        context.graph.addPass(CLUSTER_INDEX_RESET_PASS, reset);
 
         const write = context.acquirePassParameters(this.#clusterWritePool);
         write.setBuffer(0, resources.frameBuffer);
         write.setBuffer(1, resources.lights);
-        write.setBuffer(2, resources.tileDepthBounds);
+        write.setBuffer(2, tileDepthBounds);
         write.setBuffer(3, resources.clusterGrid);
         write.setBuffer(4, resources.clusterIndices);
         write.setDispatch(Math.max(1, Math.ceil(this.#localLightCount / CULL_WORKGROUP_SIZE)));
@@ -5535,11 +5656,7 @@ class ClusteredForwardPlusPipeline implements RenderPipeline {
             if (bucket === undefined) continue;
             const logical = this.#options.buckets[bucket.logicalIndex];
             if (logical === undefined) continue;
-            const currentVariant = pbrMaterialVariant(logical.material);
-            const variant =
-                currentVariant.key === bucket.materialVariantKey
-                    ? currentVariant
-                    : bucket.materialVariant;
+            const variant = bucket.materialVariant;
             const parameters = context.acquirePassParameters(this.#colorDrawPool);
             parameters.configureStorageBufferCount(
                 (this.#ddgiProbeData === null ? 8 : 9) + (bucket.meshlet === null ? 0 : 1)
@@ -6381,6 +6498,7 @@ export class ClusteredForwardPlusPipelineFactory implements RenderPipelineFactor
     /** Create one independent renderer-local GPU Scene and clustered-lighting runtime. */
     async create(context: RenderPipelineCreateContext): Promise<RenderPipeline> {
         const start = globalThis.performance.now();
+        const requests: StorageGraphicsScenePipelineWarmup[] = [];
         const shaders = new Set<StorageGraphicsShader>();
         for (const entry of this.#options.variantManifest.entries) {
             const material = entry.mesh.material;
@@ -6406,21 +6524,35 @@ export class ClusteredForwardPlusPipelineFactory implements RenderPipelineFactor
             for (const role of roles)
                 for (const shadowed of shadowModes)
                     for (const surface of surfaces) {
-                        shaders.add(
-                            clusteredTransparentShader(
-                                entry.mesh,
-                                material,
-                                null,
-                                shadowed,
-                                this.#options.dynamicGlobalIllumination !== null,
-                                surface,
-                                role,
-                                opaque && this.#options.groundTruthAmbientOcclusion !== null,
-                                opaque &&
-                                    this.#options.atmosphere !== null &&
-                                    this.#options.atmosphere.clouds !== null
-                            )
+                        const shader = clusteredTransparentShader(
+                            entry.mesh,
+                            material,
+                            null,
+                            shadowed,
+                            this.#options.dynamicGlobalIllumination !== null,
+                            surface,
+                            role,
+                            opaque && this.#options.groundTruthAmbientOcclusion !== null,
+                            opaque &&
+                                this.#options.atmosphere !== null &&
+                                this.#options.atmosphere.clouds !== null
                         );
+                        shaders.add(shader);
+                        const colorFormats: RenderPipelineTextureFormat[] =
+                            role === 'weighted-revealage'
+                                ? ['r16float']
+                                : role === 'weighted-accumulation'
+                                  ? ['rgba16float', 'rgba16float', 'rgba16float']
+                                  : surface
+                                    ? ['rgba16float', 'rgba8unorm']
+                                    : ['rgba16float'];
+                        requests.push({
+                            mesh: entry.mesh,
+                            role,
+                            shader,
+                            colorFormats,
+                            depthStencilFormat: 'depth32float'
+                        });
                     }
         }
         if (shaders.size > this.#options.variantManifest.maxVariants) {
@@ -6428,7 +6560,8 @@ export class ClusteredForwardPlusPipelineFactory implements RenderPipelineFactor
         }
         await context.warmupStorageGraphicsShaders(
             [...shaders],
-            this.#options.variantManifest.warmupBatchSize
+            this.#options.variantManifest.warmupBatchSize,
+            requests
         );
         const durationMs = Math.max(0, globalThis.performance.now() - start);
         const runtime = new ClusteredForwardPlusPipeline(

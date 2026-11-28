@@ -6,7 +6,7 @@ import type {
 import type Matrix3 from '../../math/Matrix3';
 
 /** @internal Stable compact layout consumed by the first shared GPU PBR material database. */
-export const PBR_GPU_MATERIAL_RECORD_LAYOUT = 'builtin-pbr-storage-v4';
+export const PBR_GPU_MATERIAL_RECORD_LAYOUT = 'builtin-pbr-storage-v5';
 
 /** @internal Common PBR slots supported by the clustered storage profile. */
 export const PBR_GPU_MATERIAL_TEXTURE_SLOTS = Object.freeze([
@@ -81,7 +81,7 @@ export function packPBRGPUMaterialRecord(material: PBRMaterial, target: Uint8Arr
     values[10] = material.normalScale;
     values[11] = material.temporalReactiveFactor;
     values[12] = material.opacity;
-    values[13] = 0;
+    values[13] = material.coverage.mode === 'opaque' ? 0 : material.coverage.cutoff;
     values[14] = 0;
     values[15] = 0;
     for (let slotIndex = 0; slotIndex < PBR_GPU_MATERIAL_TEXTURE_SLOTS.length; slotIndex += 1) {

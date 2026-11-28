@@ -66,6 +66,10 @@ the same command scope as scene rendering. Resources stay alive until their subm
 Staged CPU uploads and cache revisions commit only after a valid submission; failed frames retry
 instead of marking data clean prematurely. Graph-transient native bindings have frame lifetime.
 
+CPU updates retain disjoint four-byte-aligned intervals until a successful submission. Overlapping
+or adjacent writes coalesce. GPU-written bytes in the gaps survive partial CPU updates, including a
+retry after a discarded frame.
+
 ## Recovery and readback
 
 - `cpu-shadow` resources rebuild from retained backend-neutral bytes after device loss.

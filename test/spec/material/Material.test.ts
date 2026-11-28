@@ -22,6 +22,38 @@ describe('modern material model', () => {
         expect(material.revision).toBe(1);
     });
 
+    it('distinguishes stencil and blend state in either creation order', () => {
+        const face = {
+            compare: 'equal',
+            failOp: 'keep',
+            depthFailOp: 'keep',
+            passOp: 'replace'
+        } as const;
+        const stencil = { front: face, back: face, readMask: 255, writeMask: 255, reference: 5 };
+        for (const reverse of [false, true]) {
+            const states: Partial<Hilo3d.MaterialPipelineState>[] = [
+                {},
+                { stencil },
+                { stencil: { ...stencil, reference: 9 } },
+                { blend: Hilo3d.MaterialBlendPreset.STRAIGHT_ALPHA }
+            ];
+            if (reverse) states.reverse();
+            const materials = states.map(
+                state =>
+                    new Hilo3d.BasicMaterial({ lightType: reverse ? 'LAMBERT' : 'NONE', state })
+            );
+            expect(new Set(materials.map(m => m.definition)).size).toBe(states.length);
+            for (const [index, m] of materials.entries()) {
+                expect(Hilo3d.resolveMaterialPassState(m, 'forward')?.stencil).toEqual(
+                    states[index]?.stencil
+                );
+                expect(Hilo3d.resolveMaterialPassState(m, 'forward')?.blend).toEqual(
+                    states[index]?.blend
+                );
+            }
+        }
+    });
+
     it('keeps coverage independent from compositing', () => {
         const material = new Hilo3d.BasicMaterial({
             coverage: { mode: 'mask', cutoff: 0.4 },

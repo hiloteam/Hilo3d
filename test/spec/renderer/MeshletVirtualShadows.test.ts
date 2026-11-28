@@ -287,6 +287,17 @@ async function createView(maxVisibleMeshlets: number, streamed = true) {
         }
         return (await target.readColorAttachment()).data;
     };
+    // Request generation consumes the previous depth pyramid. Observe the actual submitted
+    // update so per-page indirect arguments still refer to the pages rendered in that frame.
+    const capturePageUpdate = async (): Promise<Uint8Array> => {
+        for (let frame = 0; frame < 4; frame++) {
+            renderer.renderToTarget(target, scene, camera);
+            await renderer.waitForIdle();
+            const pages = (await factory.readDiagnostics()).virtualShadows?.renderedPageCount ?? 0;
+            if (pages > 1) return (await target.readColorAttachment()).data;
+        }
+        throw new Error('Expected a submitted multi-page virtual shadow update');
+    };
     const buffer = (label: string): StorageBuffer => {
         const value = observed.get(label);
         if (value === undefined) throw new Error(`Missing observed buffer ${label}`);
@@ -308,6 +319,7 @@ async function createView(maxVisibleMeshlets: number, streamed = true) {
         camera,
         target,
         capture,
+        capturePageUpdate,
         buffer,
         destroy
     };
@@ -393,7 +405,7 @@ describe('Meshlet virtual shadow pages', () => {
         const view = await createView(8);
         try {
             view.meshlets.setPageData(COARSE_ID, view.coarse);
-            const coarse = await view.capture(4);
+            const coarse = await view.capturePageUpdate();
             const runtime = currentRuntime(record.mock.contexts);
             expect((await runtime.readDiagnostics()).virtualShadowVisibleBytes).toBe(
                 runtime.virtualShadows?.visible.byteLength
@@ -402,6 +414,11 @@ describe('Meshlet virtual shadow pages', () => {
             expect(
                 (await view.factory.readDiagnostics()).virtualShadows?.renderedPageCount
             ).toBeGreaterThan(1);
+            const stable = await view.capture();
+            expect((await view.factory.readDiagnostics()).virtualShadows?.renderedPageCount).toBe(
+                0
+            );
+            expect(maximumDifference(stable, coarse)).toBeLessThanOrEqual(1);
             view.meshlets.setPageData(FINE_ID, view.fine);
             const failed = vi
                 .spyOn(MeshletVirtualShadowRuntime.prototype, 'record')
@@ -414,7 +431,7 @@ describe('Meshlet virtual shadow pages', () => {
             failed.mockRestore();
             expect(runtime.getResidentPage(FINE_ID)).toBeNull();
             expect((await runtime.readDiagnostics()).residentPageCount).toBe(1);
-            const fine = await view.capture(3);
+            const fine = await view.capturePageUpdate();
             expect(maximumDifference(fine, coarse)).toBeGreaterThan(3);
             await verifyResidentPages(runtime, 6);
             expect(runtime.getResidentPage(FINE_ID)).not.toBeNull();
@@ -434,12 +451,12 @@ describe('Meshlet virtual shadow pages', () => {
             });
             oldDevice.destroy();
             await restored;
-            const recovered = await view.capture(4);
+            const recovered = await view.capturePageUpdate();
             expect(extension.device).not.toBe(oldDevice);
             expect(maximumDifference(recovered, fine)).toBeLessThanOrEqual(1);
             await verifyResidentPages(runtime, 6);
             view.meshlets.evictPage(FINE_ID);
-            await view.capture(3);
+            await view.capturePageUpdate();
             await verifyResidentPages(runtime, 1);
         } finally {
             view.destroy();
@@ -454,8 +471,8 @@ describe('Meshlet virtual shadow pages', () => {
         try {
             view.meshlets.setPageData(COARSE_ID, view.coarse);
             view.meshlets.setPageData(FINE_ID, view.fine);
-            const actual = await view.capture(4),
-                expected = await reference.capture(4);
+            const actual = await view.capturePageUpdate(),
+                expected = await reference.capturePageUpdate();
             expect(maximumDifference(actual, expected)).toBeLessThanOrEqual(1);
             const runtime = currentRuntime(record.mock.contexts),
                 virtual = runtime.virtualShadows;

@@ -256,6 +256,10 @@ function metadataFromTranslated(translated: TranslatedShaderPair): SharedShaderM
 export class ShaderArtifactCompiler {
     readonly #translator = new NagaShaderTranslator();
     #records = new WeakMap<Shader, ShaderArtifactRecordSet>();
+    #declarations = new WeakMap<
+        Shader,
+        Map<string, { vs: string; fs: string; metadata: SharedShaderMetadata }>
+    >();
     #nextToken = 1;
     #initialized = false;
 
@@ -302,6 +306,35 @@ export class ShaderArtifactCompiler {
 
     clear(): void {
         this.#records = new WeakMap();
+        this.#declarations = new WeakMap();
+    }
+
+    /** Resolve the setup-time GLSL resource ABI without translating or realizing a pipeline. */
+    reflect(
+        shader: Shader,
+        backend: RHIBackend,
+        mode: ShaderFragmentOutputMode
+    ): SharedShaderMetadata {
+        const compiled = this.#records.get(shader)?.[backend][mode].get(0);
+        if (compiled?.vertexSource === shader.vs && compiled.fragmentSource === shader.fs)
+            return compiled.compiled.metadata;
+        let declarations = this.#declarations.get(shader);
+        if (!declarations) {
+            declarations = new Map();
+            this.#declarations.set(shader, declarations);
+        }
+        const key = `${backend}:${mode}`;
+        const prior = declarations.get(key);
+        if (prior?.vs === shader.vs && prior.fs === shader.fs) return prior.metadata;
+        const metadata = metadataFromPrepared(
+            prepareGLSLForNaga(shader.vs, shader.fs, undefined, {
+                fragmentOutputs: mode,
+                defineWebGPU: backend === 'webgpu',
+                resolveSamplerBinding: getWebGPUSceneTextureBinding
+            })
+        );
+        declarations.set(key, { vs: shader.vs, fs: shader.fs, metadata });
+        return metadata;
     }
 
     private compileWebGL2(
@@ -309,13 +342,7 @@ export class ShaderArtifactCompiler {
         fragmentOutputMode: ShaderFragmentOutputMode,
         numericDepthSamplerMask: number
     ): CompiledShaderArtifactPair {
-        const metadata = metadataFromPrepared(
-            prepareGLSLForNaga(shader.vs, shader.fs, undefined, {
-                fragmentOutputs: fragmentOutputMode,
-                defineWebGPU: false,
-                resolveSamplerBinding: getWebGPUSceneTextureBinding
-            })
-        );
+        const metadata = this.reflect(shader, 'webgl2', fragmentOutputMode);
         validateNumericDepthSamplerMask(numericDepthSamplerMask, metadata.samplers);
         const token = this.allocateToken();
         return Object.freeze({

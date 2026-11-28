@@ -1,5 +1,15 @@
 # Unreleased
 
+### Rendering
+
+- Preserve GPU-authored storage bytes between disjoint CPU patches and retain those patches across a
+  discarded submission. Wireframe draws use derived line indices for shared geometry.
+- Include complete stencil and blend state in built-in material definitions. Share raster shaders
+  across matching source variants and store the alpha cutoff in the GPU PBR material record.
+- Prepare renderer-list draws after graph culling. Clustered Forward+ shares geometry buffers across
+  material buckets, tracks visibility layers and matrix contents, and initializes only allocated
+  local-light indices. Storage shader warmup accepts representative scene pipelines.
+
 ### CI
 
 - Run WebGPU canvas composition and temporal history retirement in the required macOS surface

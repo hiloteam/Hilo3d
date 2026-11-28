@@ -5,7 +5,12 @@ import {
 } from '../../light/DirectionalCascadeState';
 import Texture from '../../texture/Texture';
 import type { ShaderSampledBindingResources } from './ShaderBindGroupResourceCache';
-import type { ShadowAtlasLightBlockState, ShadowAtlasScenePlan } from './ShadowAtlasSceneAdapter';
+import {
+    copyLightBlockState,
+    type createLightBlockState,
+    type ShadowAtlasLightBlockState,
+    type ShadowAtlasScenePlan
+} from './ShadowAtlasSceneAdapter';
 import type { ShadowAtlasResourceRecord } from './ShadowAtlasResourceCache';
 import {
     externalTextureBindingRegistry,
@@ -70,6 +75,22 @@ export class ShadowAtlasTextureBinding implements ExternalTextureBindingProvider
 
     constructor() {
         this.#unregister = externalTextureBindingRegistry.register(this.texture, this);
+    }
+
+    /** Preserve this view's atlas arrays and logical sampler handles across subsequent camera recordings. */
+    static captureView(
+        source: LightManager,
+        target: LightManager,
+        block: ReturnType<typeof createLightBlockState>
+    ): Readonly<ShaderSampledBindingResources> | null {
+        const binding = activeBindings.get(source);
+        if (!binding || !binding.#state || !binding.#resources) return null;
+        copyLightBlockState(binding.#state, block);
+        if (target.directionalInfo) target.directionalInfo = { ...target.directionalInfo };
+        if (target.spotInfo) target.spotInfo = { ...target.spotInfo };
+        if (target.pointInfo) target.pointInfo = { ...target.pointInfo };
+        applyLightBlock(target, block);
+        return { ...binding.#resources };
     }
 
     resolve(

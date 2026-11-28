@@ -1,3 +1,4 @@
+import type { MaterialPassRole } from '../../material/MaterialDefinition';
 import type Camera from '../../camera/Camera';
 import type { CameraDepthMode } from '../../camera/Camera';
 import type DirectionalLight from '../../light/DirectionalLight';
@@ -144,6 +145,24 @@ export interface RenderPipelineInvocationPolicy {
     readonly maxInvocationsPerFrame: number | null;
 }
 
+/** One authored mesh layout and target signature to realize during storage raster warmup. */
+export interface StorageGraphicsScenePipelineWarmup {
+    /** Shader used by the scene pass. */
+    readonly shader: StorageGraphicsShader;
+    /** Representative mesh supplying the vertex layout, topology and effective material state. */
+    readonly mesh: Mesh;
+    /** Semantic material role. Defaults to forward. */
+    readonly role?: MaterialPassRole;
+    /** Fragment target formats in shader output order. */
+    readonly colorFormats: readonly RenderPipelineTextureFormat[];
+    /** Depth/stencil attachment format, or null for a color-only pass. */
+    readonly depthStencilFormat: RenderTargetDepthStencilFormat | null;
+    /** Raster sample count. Defaults to one. */
+    readonly sampleCount?: RenderTargetSampleCount;
+    /** Override the renderer profile's default depth convention. */
+    readonly depthMode?: CameraDepthMode;
+}
+
 /**
  * Immutable creation inputs for one renderer-local pipeline runtime.
  *
@@ -164,10 +183,11 @@ export interface RenderPipelineCreateContext {
      * recording while avoiding native backend access.
      */
     createStorageBuffer(descriptor: Readonly<StorageBufferDescriptor>): StorageBuffer;
-    /** Translate and validate storage-aware raster variants before the first application frame. */
+    /** Translate storage shaders and realize optional scene pipelines before the first frame. */
     warmupStorageGraphicsShaders(
         shaders: readonly StorageGraphicsShader[],
-        batchSize?: number
+        batchSize?: number,
+        pipelines?: readonly StorageGraphicsScenePipelineWarmup[]
     ): Promise<void>;
 }
 

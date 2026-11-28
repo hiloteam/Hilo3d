@@ -48,7 +48,10 @@ export const SHADOW_POINT_MATRICES_VEC4 = SHADOW_POINT_BIASES_VEC4 + MAX_POINT_L
 
 const FRAME_VEC4_COUNT = SHADOW_POINT_MATRICES_VEC4 + MAX_POINT_LIGHTS * 6 * 4;
 
-export const FRAME_RECORD_BYTES = FRAME_VEC4_COUNT * 16;
+// Append the 32 x 32 visibility mask after the shadow ABI. Short shadow-frame views keep the original prefix.
+export const HIZ_DAMAGE_ROWS = 32;
+export const HIZ_DAMAGE_WORD_OFFSET = FRAME_VEC4_COUNT * 4;
+export const FRAME_RECORD_BYTES = (HIZ_DAMAGE_WORD_OFFSET + HIZ_DAMAGE_ROWS) * 4;
 
 export const INDIRECT_ARGUMENT_BYTES = 20;
 

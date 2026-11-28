@@ -248,7 +248,7 @@ const SHADOW_CAMERA_INFO_FIELDS = new Set([
     'rotationZ'
 ]);
 
-function createLightBlockState(): MutableLightBlockState {
+export function createLightBlockState(): MutableLightBlockState {
     return {
         directionalShadowCount: 0,
         spotShadowCount: 0,
@@ -292,7 +292,10 @@ function clearLightBlockState(state: MutableLightBlockState): void {
     state.pointMatrices.fill(0);
 }
 
-function copyLightBlockState(source: MutableLightBlockState, target: MutableLightBlockState): void {
+export function copyLightBlockState(
+    source: Readonly<ShadowAtlasLightBlockState>,
+    target: MutableLightBlockState
+): void {
     target.directionalShadowCount = source.directionalShadowCount;
     target.spotShadowCount = source.spotShadowCount;
     target.pointShadowCount = source.pointShadowCount;

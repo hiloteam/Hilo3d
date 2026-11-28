@@ -12,6 +12,8 @@ export interface RenderGraphFrameContext {
     readonly frameIndex: number;
     readonly camera: Camera;
     readonly lightManager: LightManager;
+    /** The packed light and shadow data belong to this recorded view and are ready for prepare. */
+    readonly lightingCaptured?: true;
     readonly fog: Fog | null;
     readonly viewport: Readonly<RHIViewport>;
     readonly semantic: Readonly<SemanticFrameState>;

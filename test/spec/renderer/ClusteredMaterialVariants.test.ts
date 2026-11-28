@@ -6,6 +6,7 @@ import { SubsurfaceScatteringProfile } from '../../../src/material/SubsurfaceSca
 import Color from '../../../src/math/Color';
 import {
     bucketMaterialIssue,
+    pbrMaterialVariant,
     clusteredOpaqueMaterial,
     validateBucketMaterial
 } from '../../../src/render/pipeline/internal/clusteredMaterialVariants';
@@ -14,6 +15,28 @@ import Texture from '../../../src/texture/Texture';
 describe('Clustered MAT1 material admission', () => {
     it('keeps ordinary PBR eligible for compact GPU material records', () => {
         expect(bucketMaterialIssue(new PBRMaterial())).toBeNull();
+    });
+
+    it('retains stable variants and refreshes texture identity without changing the shader key', () => {
+        const material = new PBRMaterial({
+            baseColorMap: new Texture(),
+            coverage: { mode: 'mask', cutoff: 0.4 }
+        });
+        const first = pbrMaterialVariant(material);
+        expect(pbrMaterialVariant(material)).toBe(first);
+        const replacement = new Texture();
+        material.setTextureSlot('baseColor', replacement);
+        const next = pbrMaterialVariant(material);
+        expect(next.key).toBe(first.key);
+        expect(next.textures[0]?.texture).toBe(replacement);
+        expect(
+            pbrMaterialVariant(
+                new PBRMaterial({
+                    baseColorMap: replacement,
+                    coverage: { mode: 'mask', cutoff: 0.8 }
+                })
+            ).key
+        ).toBe(next.key);
     });
 
     it('routes every MAT1 topology through shared direct shading, including dormant layers', () => {

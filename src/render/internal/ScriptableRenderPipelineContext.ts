@@ -1,3 +1,4 @@
+import type { SceneDrawView } from './SceneDrawView';
 import { resolveRasterViewport } from './RasterViewportScope';
 import { resolveRasterCamera } from './StableRasterCamera';
 import type UniformBuffer from '../UniformBuffer';
@@ -2246,37 +2247,33 @@ export class ScriptableRenderPipelineContextImpl implements ScriptableComputeGra
         return { width, height };
     }
 
-    appendRendererListDraws(
+    declareRendererList(
+        view: SceneDrawView,
         handle: RendererListHandle,
         drawPass: SharedDrawPassParameters,
         viewport: Readonly<RHIViewport>,
         target: RHIMeshDrawTargetDescriptor,
         storageVariant: Readonly<SceneStorageShaderVariant> | null,
-        storagePreparation: StorageScenePreparationState,
-        sceneTexturePreparation: SceneTexturePreparationState | null,
-        passUniformBlocks: Readonly<Record<string, UniformBuffer>> | null = null,
-        subsurfaceScattering = false
+        gtao: boolean,
+        subsurfaceScattering: boolean
     ): void {
         const list = this.requireRendererList(handle);
         const culling = list.culling;
-        const plan = list.plan;
-        const firstItems = list.ordered ? list.selectedMeshes : plan?.opaqueItems;
-        const remainingItems = plan?.transparentItems ?? EMPTY_MESHES;
-        if (culling === null || firstItems === undefined) {
-            throw new Error('Renderer list is incomplete');
-        }
         if (this.#shadowCulling !== null && this.#shadowCulling !== culling) {
             throw new Error('Shadow recording and scene draws must use the same culling results');
         }
+        if (!culling) throw new Error('Renderer list is incomplete');
         const camera = culling.activate(this.services);
         culling.used = true;
         const beforeEventMeshes = this.#beforeEventMeshScratch;
         beforeEventMeshes.length = 0;
+        let hasMeshHooks = false;
         if (this.#fireEvent) {
             for (const mesh of list.selectedMeshes) {
                 if (this.#beforeEventMeshSet.has(mesh)) continue;
                 this.#beforeEventMeshSet.add(mesh);
                 beforeEventMeshes.push(mesh);
+                hasMeshHooks ||= (mesh._listeners?.['beforeRender']?.length ?? 0) > 0;
             }
         }
         this.services.fireScriptableBeforeScene(beforeEventMeshes, this.#fireEvent, false);
@@ -2313,6 +2310,68 @@ export class ScriptableRenderPipelineContextImpl implements ScriptableComputeGra
                 }
             }
         }
+        if (hasMeshHooks) {
+            context.lightManager.updateInfo(context.camera);
+            refreshShadowAtlasSceneBinding(context.lightManager);
+        }
+        view.capture(context);
+        this.services.beginScriptableResourcePass(context);
+        const processor = this.services.getScriptableMeshProcessor();
+        const dependencies = view.dependencies;
+        const declare = (mesh: Mesh, instanced: boolean): void => {
+            const material =
+                list.overrideMaterial ?? context.renderer.forceMaterial ?? mesh.material;
+            if (!material) throw new Error('Renderer list mesh has no effective material');
+            view.materials.set(mesh, material);
+            const shader =
+                storageVariant?.shaderByMesh?.get(mesh) ?? storageVariant?.shader ?? null;
+            if (shader) view.storageShaders.set(mesh, shader);
+            processor.declareSceneSamples(
+                view,
+                mesh,
+                material,
+                context,
+                target,
+                list.materialPass,
+                instanced,
+                gtao,
+                shader,
+                dependencies
+            );
+        };
+        for (const items of [
+            list.ordered ? list.selectedMeshes : (list.plan?.opaqueItems ?? EMPTY_MESHES),
+            list.plan?.transparentItems ?? EMPTY_MESHES
+        ]) {
+            for (const item of items) {
+                if (item instanceof Mesh) declare(item, false);
+                else if (storageVariant !== null) {
+                    for (const mesh of item.meshes) declare(mesh, false);
+                } else if (item.meshes[0]) declare(item.meshes[0], true);
+            }
+        }
+        this.services
+            .getScriptableTargetBridge()
+            .addSampledTextureReads(this.requireScope().graph, drawPass, dependencies);
+    }
+
+    appendRendererListDraws(
+        view: SceneDrawView,
+        handle: RendererListHandle,
+        drawPass: SharedDrawPassParameters,
+        target: RHIMeshDrawTargetDescriptor,
+        storageVariant: Readonly<SceneStorageShaderVariant> | null,
+        storagePreparation: StorageScenePreparationState,
+        sceneTexturePreparation: SceneTexturePreparationState | null,
+        passUniformBlocks: Readonly<Record<string, UniformBuffer>> | null = null
+    ): void {
+        const context = view.context;
+        const list = this.#rendererListByHandle.get(handle);
+        if (!list || !context) throw new Error('Missing recorded renderer list');
+        const firstItems = list.ordered
+            ? list.selectedMeshes
+            : (list.plan?.opaqueItems ?? EMPTY_MESHES);
+        const remainingItems = list.plan?.transparentItems ?? EMPTY_MESHES;
         this.services.beginScriptableMeshPass(context);
         const processor = this.services.getScriptableMeshProcessor();
         const storagePipelines = this.services.getScriptableGPUDrivenPipelineResources();
@@ -2331,75 +2390,78 @@ export class ScriptableRenderPipelineContextImpl implements ScriptableComputeGra
             if (storageVariant === null) {
                 throw new Error('Scene storage shader variant is unavailable');
             }
-            return storageVariant.shaderByMesh?.get(mesh) ?? storageVariant.shader;
+            return view.storageShaders.get(mesh) ?? storageVariant.shader;
         };
-        for (let group = 0; group < 2; group += 1) {
-            const items = group === 0 ? firstItems : remainingItems;
-            for (const item of items) {
-                if (item instanceof Mesh) {
-                    drawPass.addDrawSnapshot(
-                        storageVariant === null
-                            ? processor.prepare(
-                                  item,
-                                  target,
-                                  list.overrideMaterial,
-                                  sceneTexturePreparation,
-                                  list.materialPass,
-                                  list.ordered,
-                                  passUniformBlocks
-                              )
-                            : processor.prepareStorageScene(
-                                  item,
-                                  target,
-                                  storageShader(item),
-                                  storagePipelines,
-                                  storagePreparation,
-                                  list.overrideMaterial,
-                                  list.ordered || item.useInstanced,
-                                  list.materialPass,
-                                  passUniformBlocks
-                              )
-                    );
-                    continue;
-                }
-                if (storageVariant === null) {
-                    drawPass.addDrawSnapshot(
-                        processor.prepareInstancedBatch(
-                            item,
-                            item.meshes,
-                            target,
-                            list.overrideMaterial,
-                            sceneTexturePreparation,
-                            list.materialPass,
-                            passUniformBlocks
-                        )
-                    );
-                    continue;
-                }
-                for (const mesh of item.meshes) {
-                    drawPass.addDrawSnapshot(
-                        processor.prepareStorageScene(
-                            mesh,
-                            target,
-                            storageShader(mesh),
-                            storagePipelines,
-                            storagePreparation,
-                            list.overrideMaterial,
-                            true,
-                            list.materialPass,
-                            passUniformBlocks
-                        )
-                    );
+        processor.declaredScene = view;
+        try {
+            for (let group = 0; group < 2; group += 1) {
+                const items = group === 0 ? firstItems : remainingItems;
+                for (const item of items) {
+                    if (item instanceof Mesh) {
+                        drawPass.addDrawSnapshot(
+                            storageVariant === null
+                                ? processor.prepare(
+                                      item,
+                                      target,
+                                      view.materials.get(item) ?? list.overrideMaterial,
+                                      sceneTexturePreparation,
+                                      list.materialPass,
+                                      list.ordered,
+                                      passUniformBlocks
+                                  )
+                                : processor.prepareStorageScene(
+                                      item,
+                                      target,
+                                      storageShader(item),
+                                      storagePipelines,
+                                      storagePreparation,
+                                      view.materials.get(item) ?? list.overrideMaterial,
+                                      list.ordered || item.useInstanced,
+                                      list.materialPass,
+                                      passUniformBlocks
+                                  )
+                        );
+                        continue;
+                    }
+                    if (storageVariant === null) {
+                        drawPass.addDrawSnapshot(
+                            processor.prepareInstancedBatch(
+                                item,
+                                item.meshes,
+                                target,
+                                (item.meshes[0] && view.materials.get(item.meshes[0])) ??
+                                    list.overrideMaterial,
+                                sceneTexturePreparation,
+                                list.materialPass,
+                                passUniformBlocks
+                            )
+                        );
+                        continue;
+                    }
+                    for (const mesh of item.meshes) {
+                        drawPass.addDrawSnapshot(
+                            processor.prepareStorageScene(
+                                mesh,
+                                target,
+                                storageShader(mesh),
+                                storagePipelines,
+                                storagePreparation,
+                                view.materials.get(mesh) ?? list.overrideMaterial,
+                                true,
+                                list.materialPass,
+                                passUniformBlocks
+                            )
+                        );
+                    }
                 }
             }
+            for (const dependency of processor.sampledGraphDependencies) {
+                if (!view.dependencies.includes(dependency))
+                    throw new Error('Renderer list sampled an undeclared graph texture');
+            }
+        } finally {
+            processor.declaredScene = null;
         }
-        this.services
-            .getScriptableTargetBridge()
-            .addSampledTextureReads(
-                this.requireScope().graph,
-                drawPass,
-                processor.sampledGraphDependencies
-            );
     }
 
     recordRendererListDraw(handle: RendererListHandle): void {

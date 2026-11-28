@@ -253,6 +253,49 @@ function snapshotStencilFace(
     });
 }
 
+/** @internal Canonical full blend equation for structural identity. */
+export function materialBlendSignature(blend: Readonly<MaterialBlendState> | undefined): string {
+    if (!blend) return '';
+    const { color, alpha } = blend;
+    return [
+        color.operation,
+        color.srcFactor,
+        color.dstFactor,
+        alpha.operation,
+        alpha.srcFactor,
+        alpha.dstFactor
+    ].join(',');
+}
+
+function stencilFaceSignature(face: Readonly<MaterialStencilFaceState>): string {
+    return [face.compare, face.failOp, face.depthFailOp, face.passOp].join(',');
+}
+
+/** @internal Exact fixed and dynamic state stored by a material definition. */
+export function materialPipelineStateSignature(state: Readonly<MaterialPipelineState>): string {
+    return [
+        state.frontFace,
+        state.wireframe ? 1 : 0,
+        state.cullMode,
+        state.depthTest ? 1 : 0,
+        state.depthWrite ? 1 : 0,
+        state.depthCompare,
+        state.depthRange[0],
+        state.depthRange[1],
+        state.alphaToCoverage ? 1 : 0,
+        materialBlendSignature(state.blend),
+        ...(state.stencil
+            ? [
+                  stencilFaceSignature(state.stencil.front),
+                  stencilFaceSignature(state.stencil.back),
+                  state.stencil.readMask,
+                  state.stencil.writeMask,
+                  state.stencil.reference
+              ]
+            : [])
+    ].join(',');
+}
+
 export function snapshotMaterialPipelineState(
     state: Readonly<MaterialPipelineState>
 ): Readonly<MaterialPipelineState> {
