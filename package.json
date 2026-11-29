@@ -44,7 +44,7 @@
     "typecheck:ci": "tsc -b --pretty",
     "typecheck:clean": "tsc -b --clean",
     "lint": "npm run build:types && npm run addon:build && npm run lint:built",
-    "lint:built": "eslint . --max-warnings 0",
+    "lint:built": "jiti scripts/lint.ts",
     "lint:fix": "npm run build:types && npm run addon:build && npm run lint:built -- --fix",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

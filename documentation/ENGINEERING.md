@@ -211,8 +211,10 @@ export、API 差异或 TypeDoc 验证，也不是待删除的迁移豁免。
 typed lint 同样遵循干净 checkout 规则：工作流调用
 `npm run lint`，由该命令先构建核心和 addon 声明，再执行 ESLint；不得自行组合会遗漏 workspace 声明的
 `build:types` 和 `lint:built`。`check:modernity` 会强制检查这两项工作流契约。CI 的 lint 步骤通过
-`NODE_OPTIONS=--max-old-space-size=4096` 将 Node.js 的老生代堆上限设为 4
-GiB，供 ESLint 加载各 TypeScript 项目的类型信息。
+`NODE_OPTIONS=--max-old-space-size=4096` 将 Node.js 的老生代堆上限设为 4 GiB。
+
+`lint:built` 和 `lint:fix` 依次用独立的 ESLint 进程检查 `src/`、`examples/`、`test/`
+和仓库其余文件。每批结束后释放 TypeScript 项目的类型信息。各批共用同一份规则，并要求零警告。
 
 唯一的 `Renderer`、backend-neutral `RenderTarget`、`Stage<'webgpu'>`、异步
 `MeshPicker`、`ShadowCastingLightParameters`、`KTXTextureOptions`、资源诊断与压缩纹理 capability 从根 barrel 导出，因而同时进入
