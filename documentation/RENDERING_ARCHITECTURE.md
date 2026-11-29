@@ -807,6 +807,10 @@ submission 回调、history 和资源提交清理完成后向调用方报告，�
 sink 分别调用、分别观察返回的 Promise-like；异步 observer 失败沿 renderer 的错误报告通道送出，与 GPU
 readback 失败分开，不把有效的 timestamp 结果改成 `failed`，不污染 submission 状态。
 
+GPU
+Scene 真机采集在队列完成后按需统计 WebGPU 自有 buffer 和 texture 的容量，并单列仍驻留的上传页。texture 与 Render
+Graph 共用 mip、层数和采样数的估算。WebGPU 队列在原生提交成功时公布本次经过暂存页的上传字节。测量范围见[大场景采集协议](./ENGINEERING.md#gpu-scene-scale-measurements)。
+
 RHI 同时提供 submission-aware `RHIQuerySet`、pass timestamp
 writes、显式 resolve，以及 command、render pass、compute pass 的 debug
 group/marker。WebGPU 转发原生命令；WebGL 2 对 query/timestamp 明确 fail-fast，debug

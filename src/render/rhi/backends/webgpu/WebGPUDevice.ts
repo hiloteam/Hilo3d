@@ -179,6 +179,22 @@ export class WebGPUDevice implements RHIDevice, WebGPUObjectOwner {
         return this.#nativeHandle;
     }
 
+    /** @internal Take after a queue fence to measure live owned descriptors and staging capacity. */
+    snapshotResourceBytes(): {
+        bufferBytes: number;
+        textureBytes: number;
+        uploadArenaBytes: number;
+    } {
+        this.assertOperational();
+        let bufferBytes = 0;
+        let textureBytes = 0;
+        for (const resource of this.#destroyables) {
+            if (resource instanceof WebGPUBuffer) bufferBytes += resource.nativeHandle.size;
+            else if (resource instanceof WebGPUTexture) textureBytes += resource.ownedByteLength;
+        }
+        return { bufferBytes, textureBytes, uploadArenaBytes: this.graphicsQueue.uploadArenaBytes };
+    }
+
     /** @internal */
     allocateObjectId(): number {
         return this.#objectIds.allocate();

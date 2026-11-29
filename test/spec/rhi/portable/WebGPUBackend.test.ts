@@ -568,6 +568,56 @@ function createTriangleResources(device: WebGPUDevice) {
 }
 
 describe('WebGPU RHI native backend', () => {
+    it('measures live owned bytes and publishes staging bytes only on native submission', async () => {
+        const harness = createNativeHarness();
+        const device = new WebGPUDevice(harness.device);
+        const queue = device.graphicsQueue;
+        const buffer = device.createBuffer({ size: 32, usage: RHIBufferUsage.COPY_DST });
+        const texture = device.createTexture({
+            size: { width: 8, height: 4 },
+            mipLevelCount: 3,
+            format: 'rgba8unorm',
+            usage: RHITextureUsage.TEXTURE_BINDING
+        });
+        texture.createView();
+        const surface = device.createSurface(harness.canvas);
+        surface.configure({ width: 8, height: 4, format: surface.preferredFormat });
+        surface.getCurrentTexture();
+        const textureBytes = (32 + 8 + 2) * 4;
+        expect(device.snapshotResourceBytes()).toEqual({
+            bufferBytes: 32,
+            textureBytes,
+            uploadArenaBytes: 0
+        });
+        const frame = queue.beginFrame();
+        frame.writeBuffer(buffer, 4, new Uint8Array(32), 8, 12);
+        const submission = queue.endFrame(frame);
+        harness.resolveWork();
+        await submission.done;
+        expect(queue.lastSubmittedStagingBytes).toBe(12);
+        expect(device.snapshotResourceBytes().uploadArenaBytes).toBe(
+            harness.uploadBuffers[0]?.size
+        );
+        for (const failSubmit of [false, true]) {
+            const discarded = queue.beginFrame();
+            discarded.writeBuffer(buffer, 0, new Uint8Array(8));
+            if (failSubmit) {
+                harness.failNextSubmit(new Error('rejected submission'));
+                expect(() => queue.endFrame(discarded)).toThrow('rejected submission');
+            } else {
+                queue.abortFrame(discarded);
+            }
+            expect(queue.lastSubmittedStagingBytes).toBe(12);
+        }
+        const empty = queue.endFrame(queue.beginFrame());
+        await empty.done;
+        expect(queue.lastSubmittedStagingBytes).toBe(0);
+        buffer.destroy();
+        texture.destroy();
+        expect(device.snapshotResourceBytes()).toMatchObject({ bufferBytes: 0, textureBytes: 0 });
+        device.destroy();
+    });
+
     it('maps subgroup features and adapter subgroup-size limits into portable capabilities', () => {
         const harness = createNativeHarness();
         const device = new WebGPUDevice(harness.device, null, null, {

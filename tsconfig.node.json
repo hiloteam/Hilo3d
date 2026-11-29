@@ -25,6 +25,7 @@
     "vitest.editor-node.config.ts",
     "vitest.editor-render.config.ts",
     "test/ui/render-health.ts",
+    "test/ui/page-failure-monitor.ts",
     "test/ui/stable-capture.ts",
     "test/ui/example-paths.ts",
     "playwright.player.config.ts",

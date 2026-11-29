@@ -211,8 +211,10 @@ export、API 差异或 TypeDoc 验证，也不是待删除的迁移豁免。
 typed lint 同样遵循干净 checkout 规则：工作流调用
 `npm run lint`，由该命令先构建核心和 addon 声明，再执行 ESLint；不得自行组合会遗漏 workspace 声明的
 `build:types` 和 `lint:built`。`check:modernity` 会强制检查这两项工作流契约。CI 的 lint 步骤通过
-`NODE_OPTIONS=--max-old-space-size=4096` 将 Node.js 的老生代堆上限设为 4
-GiB，供 ESLint 加载各 TypeScript 项目的类型信息。
+`NODE_OPTIONS=--max-old-space-size=4096` 将 Node.js 的老生代堆上限设为 4 GiB。
+
+`lint:built` 和 `lint:fix` 依次用独立的 ESLint 进程检查 `src/`、`examples/`、`test/`
+和仓库其余文件。每批结束后释放 TypeScript 项目的类型信息。各批共用同一份规则，并要求零警告。
 
 唯一的 `Renderer`、backend-neutral `RenderTarget`、`Stage<'webgpu'>`、异步
 `MeshPicker`、`ShadowCastingLightParameters`、`KTXTextureOptions`、资源诊断与压缩纹理 capability 从根 barrel 导出，因而同时进入
@@ -734,3 +736,47 @@ complete same-workload captures across commits. See the independent
 [SRP protocol](../benchmarks/srp/README.md) for local diagnostic versus audited candidate modes, CPU
 allocation sampling, GPU timestamp boundaries and transient-memory estimates. These commands do not
 change or enroll the existing immutable RHI baseline.
+
+## GPU Scene scale measurements
+
+`npm run benchmark:gpu-scene-scale:collect` measures the 320 × 180 Clustered Forward+ canvas from
+the [GPU Scene scale fixture](../test/ui/fixtures/clustered-forward-plus-scale.ts). It uses one
+rigid geometry/material bucket, 100,000 static triangles, 10,000 moving triangle meshes and 256
+point lights. Each frame alternates the moving meshes between the same two poses. The ordinary
+`test:gpu-scene-scale` path also exercises device loss and recovery.
+
+Use the enrolled macOS rig, the Node and Chromium versions pinned by the
+[RHI protocol](../benchmarks/rhi/README.md), AC High Power Mode, and a clean commit. Keep competing
+GPU workloads idle during capture. With the matching Node active, run the following from the
+repository root.
+
+```sh
+mkdir -p reports/gpu-scene-scale
+export HILO3D_RHI_BENCHMARK_BROWSER_EXECUTABLE="$(node --input-type=module -e 'import { chromium } from "playwright"; process.stdout.write(chromium.executablePath())')"
+export HILO3D_RHI_BENCHMARK_POWER_PROFILE=fixed-performance
+export HILO3D_RHI_BENCHMARK_ENVIRONMENT="$PWD/reports/gpu-scene-scale/environment.json"
+node_modules/.bin/jiti scripts/performance/audit-rhi-benchmark-environment.ts > "$HILO3D_RHI_BENCHMARK_ENVIRONMENT"
+npm run benchmark:gpu-scene-scale:collect
+```
+
+Each of three fresh Chromium processes renders 64 warmup frames and 120 measured frames. The
+collector verifies the browser and driver against the audited rig and requires a physical adapter
+with timestamp queries. It retains one JSON file per capture under `reports/gpu-scene-scale/` with
+the commit, protocol digest, environment, pixel hash, raw samples, and per-round and pooled
+median/P95 (linear R-7 quantiles). Review the round distributions before setting budgets. Baseline
+enrollment requires independent review.
+
+- `updateMs` times the 10,000 application transform edits. `cpuRecordMs` times synchronous
+  `renderer.render()`, including submission. The graph record/compile/prepare/execute fields
+  identify parts of that interval. `fenceWaitMs` measures the subsequent queue wait.
+- Each render/compute pass has native GPU timestamps for the same frame. `gpuPassSumMs` sums those
+  intervals. Upload copies outside passes, gaps, and compositor work are excluded. Timestamp
+  polling, the final visibility readback and canvas pixel checks occur outside CPU recording.
+- `stagedUploadBytes` counts host bytes written to WebGPU staging pages for that submission,
+  including repacked texture rows. The fixture uses desktop staged uploads and fixed assets.
+  Resource initialization during warmup is excluded from the distribution.
+- `residentBytes` sums live native buffer sizes, estimated owned texture storage (all mips, layers
+  and samples), and retained upload-page capacity after the fence. Borrowed swapchain images,
+  texture views, driver-private allocations and padding are excluded. These counters describe
+  engine-owned resources on unified memory. The OS does not expose per-resource physical residency
+  through WebGPU.

@@ -22,7 +22,7 @@ release and enrolled physical-performance evidence gates remain distinct from so
 
 | ID                 | Status                                      | Scope and dependencies                                                                                                                                                                                                                                     | Exit evidence                                                                                                                                                               |
 | ------------------ | ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| PERF-G0/L0         | Evidence pending                            | Enroll the existing 110k-object/256-light fixture; depends on current GPU Scene/Clustered.                                                                                                                                                                 | Fixed rig/browser/driver, raw CPU record/GPU pass/upload/resident-memory measurements, repeatability and reviewed budgets.                                                  |
+| PERF-G0/L0         | Evidence pending                            | The [physical collector](./ENGINEERING.md#gpu-scene-scale-measurements) exercises 100k static and 10k moving objects with 256 lights.                                                                                                                      | Review independent rounds, raw CPU and per-pass GPU times, staged uploads and live resource estimates; agree budgets and enroll the accepted capture.                       |
 | PERF-S0            | Evidence pending                            | Stress stable and opt-in virtual shadows with fast camera motion and high caster churn; measure fair slice scheduling, conservative CPU caster culling and compact atlas packing.                                                                          | Same scene/quality, dirty/deferred/residency counters, recovery and comparable physical-GPU captures.                                                                       |
 | PERF-GI0           | Evidence pending                            | DDGI implementation and isolated candidate collector exist; baseline review is outstanding.                                                                                                                                                                | Clean committed workload, independent candidate review and accepted budgets; [protocol](../benchmarks/ddgi/README.md).                                                      |
 | PERF-SRP           | Evidence pending                            | Dedicated default/post-process/custom SRP capture and strict cross-commit comparison are implemented; independent candidate review and physical budgets remain.                                                                                            | Versioned fixture, timing/allocation/command counts, reviewed immutable baseline; no legacy renderer restoration.                                                           |
@@ -101,6 +101,32 @@ checks do not replace browser acceptance: complete affected WebGL2 groups, WebGP
 custom-shader compile/translation/pixel parity must run on a browser-enabled runner. The current
 environment rejects the Playwright web server with `listen EPERM`; no frame-rate improvement or
 visual-baseline approval is claimed. See [the catalog review](./EXAMPLE_CATALOG.md).
+
+## GPU Scene scale candidate, 2026-11-29
+
+The [PERF-G0/L0 collector](./ENGINEERING.md#gpu-scene-scale-measurements) ran on clean commit
+`07b2130c4f07d6f00962837d3a36a31dd984e849` with Apple M3 Max, Metal driver 26.2 and Chromium
+149.0.7827.55. Each of three fresh processes produced 120 measured frames after 64 warmup frames.
+All 360 frames moved 10,000 objects and issued two indirect draws. All three final readbacks found
+110,000 visible objects, zero fallbacks, 256 lights and zero cluster overflow. The final canvas
+pixels matched across rounds.
+
+| Measurement                            | Round 1 median | Round 2 median | Round 3 median | Pooled median | Pooled P95 |
+| -------------------------------------- | -------------: | -------------: | -------------: | ------------: | ---------: |
+| CPU render and submit (ms)             |         105.11 |         105.53 |         106.78 |        105.62 |     110.23 |
+| Graph recording within CPU render (ms) |          88.68 |          88.95 |          90.46 |         89.22 |      93.78 |
+| Sum of 24 GPU passes (ms)              |           5.47 |           5.73 |           5.72 |          5.70 |      10.54 |
+
+Each measured submission staged 2,079,864 bytes. The live owned resource estimate was 63,574,368
+bytes, including 33,685,504 bytes of retained upload pages. The raw candidate has SHA-256
+`965afeed7e6b0f7c67135f15ae4145cbd7762e4f8f49ea2b88205ca101610595`. Review of budgets and baseline
+enrollment remain open.
+
+A separate Chromium CPU profile during steady-state frames 64–168 found 2,919 of 7,400 samples with
+engine frames on the stack inside `prepareAddonRendererResources`, `hasGPUSceneParticipants` or
+`recordGPUSceneParticipants`. This scene has no addon render participants. The next experiment is to
+reuse participant discovery across these traversals and compare clean commits on the same protocol,
+including coverage for actual addon participants and per-view visibility.
 
 ## Render Graph reuse, 2026-11-09
 

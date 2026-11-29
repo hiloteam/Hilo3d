@@ -60,12 +60,18 @@ class WebGPUUploadPool {
     readonly #pages: WebGPUUploadPage[] = [];
     readonly #byteViews = new WeakMap<object, Uint8Array>();
     #remapError: Error | null = null;
+    #stagedBytes = 0;
     #textureScratch = new Uint8Array(0);
 
     constructor(readonly owner: WebGPUDevice) {}
 
+    get capacityBytes(): number {
+        return this.#pages.reduce((bytes, page) => bytes + page.capacity, 0);
+    }
+
     beginFrame(): void {
         this.assertRemapHealthy();
+        this.#stagedBytes = 0;
         let index = 0;
         while (index < this.#pages.length) {
             const page = this.#pages[index];
@@ -108,12 +114,13 @@ class WebGPUUploadPool {
                 target[offset + byte] = value;
             }
         }
+        this.#stagedBytes += byteLength;
         result.buffer = page.native;
         result.offset = offset;
     }
 
     /** Keep pages CPU-owned while commands are encoded, then transfer them before queue submit. */
-    sealFrame(): void {
+    sealFrame(): number {
         let index = 0;
         while (index < this.#pages.length) {
             const page = this.#pages[index];
@@ -124,6 +131,7 @@ class WebGPUUploadPool {
             }
             index += 1;
         }
+        return this.#stagedBytes;
     }
 
     /** Queue remaps after submit; the asynchronous callbacks run outside the synchronous frame. */
@@ -381,6 +389,8 @@ export class WebGPUSubmission extends WebGPUObject implements RHISubmission {
 }
 
 export class WebGPUQueue extends WebGPUObject implements RHIQueue {
+    #lastSubmittedStagingBytes = 0;
+
     readonly #nativeQueue: GPUQueue;
     #queueState: RHIQueueState = 'idle';
     #activeContext: WebGPUCommandContext | null = null;
@@ -454,6 +464,16 @@ export class WebGPUQueue extends WebGPUObject implements RHIQueue {
         this.externalImages = new WebGPUExternalImageStager(nativeQueue);
     }
 
+    /** @internal Host bytes staged for the latest accepted queue submission, including packed rows. */
+    get lastSubmittedStagingBytes(): number {
+        return this.#lastSubmittedStagingBytes;
+    }
+
+    /** @internal All retained native upload pages, including idle pages. */
+    get uploadArenaBytes(): number {
+        return this.#uploads.capacityBytes;
+    }
+
     get state(): RHIQueueState {
         return this.#queueState;
     }
@@ -499,9 +519,10 @@ export class WebGPUQueue extends WebGPUObject implements RHIQueue {
         }
 
         try {
-            this.#uploads.sealFrame();
+            const stagedBytes = this.#uploads.sealFrame();
             this.#submitBuffers[0] = commandBuffer;
             this.#nativeQueue.submit(this.#submitBuffers);
+            this.#lastSubmittedStagingBytes = stagedBytes;
         } catch (error) {
             const references = concreteContext.retainedReferences;
             this.releaseFrameReferences(references);

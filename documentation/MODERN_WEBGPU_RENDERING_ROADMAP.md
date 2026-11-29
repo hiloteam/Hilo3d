@@ -291,12 +291,12 @@ these planned additions do not mark them complete.
 
 ## Evidence gates
 
-| Gate             | Existing fixture or protocol                                          | What remains                                                                                           |
-| ---------------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| G0/L0 scale      | [scale browser test](../test/ui/clustered-forward-plus-scale.spec.ts) | Rig-enrolled CPU record, GPU pass, upload and resident-memory measurements with repeatability/budgets. |
-| S0 pressure      | [shadow residency test](../test/ui/shadow-residency-sanctum.spec.ts)  | Fast camera/caster pressure and page overflow on enrolled physical hardware.                           |
-| GI0              | [DDGI candidate protocol](../benchmarks/ddgi/README.md)               | Isolated committed-source capture and independent baseline/budget review.                              |
-| General renderer | [immutable RHI protocol](../benchmarks/rhi/README.md)                 | Preserve existing baselines; new workloads need their own accepted generation.                         |
+| Gate             | Existing fixture or protocol                                          | What remains                                                                                                                     |
+| ---------------- | --------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| G0/L0 scale      | [scale browser test](../test/ui/clustered-forward-plus-scale.spec.ts) | Review [physical captures](./ENGINEERING.md#gpu-scene-scale-measurements), repeatability and budgets before baseline enrollment. |
+| S0 pressure      | [shadow residency test](../test/ui/shadow-residency-sanctum.spec.ts)  | Fast camera/caster pressure and page overflow on enrolled physical hardware.                                                     |
+| GI0              | [DDGI candidate protocol](../benchmarks/ddgi/README.md)               | Isolated committed-source capture and independent baseline/budget review.                                                        |
+| General renderer | [immutable RHI protocol](../benchmarks/rhi/README.md)                 | Preserve existing baselines; new workloads need their own accepted generation.                                                   |
 
 Software-GPU/browser correctness, local smoke and physical-GPU cross-commit performance are
 distinct. Never relabel one as another or restore a retired renderer for same-commit A/B
