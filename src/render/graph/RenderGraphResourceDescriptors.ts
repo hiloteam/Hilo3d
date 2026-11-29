@@ -1,5 +1,5 @@
 import type { CompiledRGResource } from './RenderGraphCompiler';
-import { getRHITextureFormatBlockInfo } from '../rhi/core/RHICopyValidation';
+import { estimateRHITextureByteLength } from '../rhi/core/RHICopyValidation';
 
 export type CompiledRGPhysicalResource = Exclude<
     CompiledRGResource,
@@ -8,26 +8,7 @@ export type CompiledRGPhysicalResource = Exclude<
 
 export function resourceByteLength(resource: CompiledRGPhysicalResource): number {
     if (resource.kind === 'buffer') return resource.descriptor.size;
-    const descriptor = resource.descriptor;
-    const block = getRHITextureFormatBlockInfo(descriptor.format);
-    // Opaque depth storage may include implementation-specific padding or a stencil plane.
-    const bytesPerBlock = block.bytesPerBlock ?? 8;
-    let width = descriptor.size.width;
-    let height = descriptor.size.height;
-    let depth = descriptor.size.depthOrArrayLayers;
-    let total = 0;
-    for (let level = 0; level < descriptor.mipLevelCount; level += 1) {
-        total +=
-            Math.ceil(width / block.blockWidth) *
-            Math.ceil(height / block.blockHeight) *
-            depth *
-            bytesPerBlock *
-            descriptor.sampleCount;
-        width = Math.max(1, Math.floor(width / 2));
-        height = Math.max(1, Math.floor(height / 2));
-        if (descriptor.dimension === '3d') depth = Math.max(1, Math.floor(depth / 2));
-    }
-    return total;
+    return estimateRHITextureByteLength(resource.descriptor);
 }
 
 function sameStringList(first: readonly string[], second: readonly string[]): boolean {

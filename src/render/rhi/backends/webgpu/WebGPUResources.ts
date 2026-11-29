@@ -15,6 +15,7 @@ import type {
     RHITextureView,
     RHITextureViewDescriptor
 } from '../../core/RHIResources';
+import { estimateRHITextureByteLength } from '../../core/RHICopyValidation';
 import { RHIBufferUsage } from '../../core/RHITypes';
 import {
     RHIValidationError,
@@ -203,6 +204,11 @@ export class WebGPUTexture
     /** @internal */
     get nativeHandle(): GPUTexture {
         return this.#nativeHandle;
+    }
+
+    /** @internal Borrowed surface images belong to the compositor. */
+    get ownedByteLength(): number {
+        return this.#ownsNativeAllocation ? estimateRHITextureByteLength(this.descriptor) : 0;
     }
 
     createView(descriptor: RHITextureViewDescriptor = {}): WebGPUTextureView {

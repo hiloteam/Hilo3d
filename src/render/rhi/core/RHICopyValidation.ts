@@ -6,7 +6,12 @@ import type {
     RHIImageCopyTexture,
     RHIImageDataLayout
 } from './RHICommands';
-import type { RHIBuffer, RHIDevice, RHITexture } from './RHIResources';
+import type {
+    RHIBuffer,
+    RHIDevice,
+    RHINormalizedTextureDescriptor,
+    RHITexture
+} from './RHIResources';
 import {
     RHIBufferUsage,
     RHITextureUsage,
@@ -122,6 +127,31 @@ function validateAspect(format: RHITextureFormat, aspect: RHITextureAspect, path
     if (aspect === 'stencil-only' && !hasStencil) {
         fail('invalid-descriptor', 'format has no stencil aspect', path);
     }
+}
+
+/** Descriptor footprint across every mip, layer and sample, excluding driver padding. */
+export function estimateRHITextureByteLength(
+    descriptor: Readonly<RHINormalizedTextureDescriptor>
+): number {
+    const block = getRHITextureFormatBlockInfo(descriptor.format);
+    // Opaque depth storage may include implementation-specific padding or a stencil plane.
+    const bytesPerBlock = block.bytesPerBlock ?? 8;
+    let width = descriptor.size.width;
+    let height = descriptor.size.height;
+    let depth = descriptor.size.depthOrArrayLayers;
+    let total = 0;
+    for (let level = 0; level < descriptor.mipLevelCount; level += 1) {
+        total +=
+            Math.ceil(width / block.blockWidth) *
+            Math.ceil(height / block.blockHeight) *
+            depth *
+            bytesPerBlock *
+            descriptor.sampleCount;
+        width = Math.max(1, Math.floor(width / 2));
+        height = Math.max(1, Math.floor(height / 2));
+        if (descriptor.dimension === '3d') depth = Math.max(1, Math.floor(depth / 2));
+    }
+    return total;
 }
 
 /** Return the portable texel-block footprint for one format aspect. */

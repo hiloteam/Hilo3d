@@ -734,3 +734,47 @@ complete same-workload captures across commits. See the independent
 [SRP protocol](../benchmarks/srp/README.md) for local diagnostic versus audited candidate modes, CPU
 allocation sampling, GPU timestamp boundaries and transient-memory estimates. These commands do not
 change or enroll the existing immutable RHI baseline.
+
+## GPU Scene scale measurements
+
+`npm run benchmark:gpu-scene-scale:collect` measures the 320 × 180 Clustered Forward+ canvas from
+the [GPU Scene scale fixture](../test/ui/fixtures/clustered-forward-plus-scale.ts). It uses one
+rigid geometry/material bucket, 100,000 static triangles, 10,000 moving triangle meshes and 256
+point lights. Each frame alternates the moving meshes between the same two poses. The ordinary
+`test:gpu-scene-scale` path also exercises device loss and recovery.
+
+Use the enrolled macOS rig, the Node and Chromium versions pinned by the
+[RHI protocol](../benchmarks/rhi/README.md), AC High Power Mode, and a clean commit. Keep competing
+GPU workloads idle during capture. With the matching Node active, run the following from the
+repository root.
+
+```sh
+mkdir -p reports/gpu-scene-scale
+export HILO3D_RHI_BENCHMARK_BROWSER_EXECUTABLE="$(node --input-type=module -e 'import { chromium } from "playwright"; process.stdout.write(chromium.executablePath())')"
+export HILO3D_RHI_BENCHMARK_POWER_PROFILE=fixed-performance
+export HILO3D_RHI_BENCHMARK_ENVIRONMENT="$PWD/reports/gpu-scene-scale/environment.json"
+node_modules/.bin/jiti scripts/performance/audit-rhi-benchmark-environment.ts > "$HILO3D_RHI_BENCHMARK_ENVIRONMENT"
+npm run benchmark:gpu-scene-scale:collect
+```
+
+Each of three fresh Chromium processes renders 64 warmup frames and 120 measured frames. The
+collector verifies the browser and driver against the audited rig and requires a physical adapter
+with timestamp queries. It retains one JSON file per capture under `reports/gpu-scene-scale/` with
+the commit, protocol digest, environment, pixel hash, raw samples, and per-round and pooled
+median/P95 (linear R-7 quantiles). Review the round distributions before setting budgets. Baseline
+enrollment requires independent review.
+
+- `updateMs` times the 10,000 application transform edits. `cpuRecordMs` times synchronous
+  `renderer.render()`, including submission. The graph record/compile/prepare/execute fields
+  identify parts of that interval. `fenceWaitMs` measures the subsequent queue wait.
+- Each render/compute pass has native GPU timestamps for the same frame. `gpuPassSumMs` sums those
+  intervals. Upload copies outside passes, gaps, and compositor work are excluded. Timestamp
+  polling, the final visibility readback and canvas pixel checks occur outside CPU recording.
+- `stagedUploadBytes` counts host bytes written to WebGPU staging pages for that submission,
+  including repacked texture rows. The fixture uses desktop staged uploads and fixed assets.
+  Resource initialization during warmup is excluded from the distribution.
+- `residentBytes` sums live native buffer sizes, estimated owned texture storage (all mips, layers
+  and samples), and retained upload-page capacity after the fence. Borrowed swapchain images,
+  texture views, driver-private allocations and padding are excluded. These counters describe
+  engine-owned resources on unified memory. The OS does not expose per-resource physical residency
+  through WebGPU.

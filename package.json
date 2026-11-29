@@ -105,6 +105,7 @@
     "prepack": "npm run build",
     "prepublishOnly": "npm run publish:check",
     "benchmark:ddgi:collect": "jiti scripts/performance/collect-ddgi-evidence.ts",
+    "benchmark:gpu-scene-scale:collect": "jiti scripts/performance/collect-gpu-scene-scale.ts",
     "benchmark:srp:collect": "jiti scripts/performance/collect-srp-benchmark.ts",
     "benchmark:srp:compare": "jiti scripts/performance/compare-srp-benchmark.ts",
     "docs:check:sources": "jiti scripts/check-documentation.ts",
