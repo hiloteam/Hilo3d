@@ -114,7 +114,7 @@ pixels matched across rounds.
 | Measurement                            | Round 1 median | Round 2 median | Round 3 median | Pooled median | Pooled P95 |
 | -------------------------------------- | -------------: | -------------: | -------------: | ------------: | ---------: |
 | CPU render and submit (ms)             |         105.11 |         105.53 |         106.78 |        105.62 |     110.23 |
-| Graph recording within CPU render (ms) |          88.68 |          88.95 |          90.47 |         89.22 |      93.78 |
+| Graph recording within CPU render (ms) |          88.68 |          88.95 |          90.46 |         89.22 |      93.78 |
 | Sum of 24 GPU passes (ms)              |           5.47 |           5.73 |           5.72 |          5.70 |      10.54 |
 
 Each measured submission staged 2,079,864 bytes. The live owned resource estimate was 63,574,368
