@@ -125,13 +125,30 @@ export function createStoredArchive(
         expandedBytes: MAX_EXPANDED_BYTES
     }
 ): Blob {
+    return writeStoredArchive(files, limits, MAX_ARCHIVE_BYTES);
+}
+
+/** A streamed website carries both its runtime content and a separately importable workspace. */
+export function createDeploymentArchive(files: ReadonlyMap<string, Uint8Array<ArrayBuffer>>): Blob {
+    return writeStoredArchive(
+        files,
+        { entryBytes: MAX_ARCHIVE_BYTES, expandedBytes: 255 * 1024 * 1024 },
+        256 * 1024 * 1024
+    );
+}
+
+function writeStoredArchive(
+    files: ReadonlyMap<string, Uint8Array<ArrayBuffer>>,
+    limits: { entryBytes: number; expandedBytes: number },
+    archiveLimit: number
+): Blob {
     if (
         !Number.isSafeInteger(limits.entryBytes) ||
         !Number.isSafeInteger(limits.expandedBytes) ||
         limits.entryBytes < 1 ||
         limits.expandedBytes < 1 ||
-        limits.entryBytes > MAX_ARCHIVE_BYTES ||
-        limits.expandedBytes > MAX_ARCHIVE_BYTES
+        limits.entryBytes > archiveLimit ||
+        limits.expandedBytes > archiveLimit
     )
         throw new Error('Invalid archive size limits');
     if (!files.size || files.size > MAX_ENTRIES)
@@ -188,8 +205,8 @@ export function createStoredArchive(
     view.setUint16(10, files.size, true);
     view.setUint32(12, directorySize, true);
     view.setUint32(16, offset, true);
-    if (offset + directorySize + 22 > MAX_ARCHIVE_BYTES)
-        throw new Error('Workspace ZIP exceeds 128 MiB');
+    if (offset + directorySize + 22 > archiveLimit)
+        throw new Error('ZIP exceeds archive byte limit');
     return new Blob([...parts, ...directory, end], { type: 'application/zip' });
 }
 

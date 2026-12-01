@@ -3,6 +3,9 @@ import * as H from '../../src/Hilo3d';
 import { importAsset } from '../../editor/assets';
 import { createDefaultScene, type SceneDocument, type SceneNode } from '../../editor/scene';
 import { EditorViewport } from '../../editor/viewport';
+import { createLanternPassage } from '../../editor/lantern-passage';
+import type { PennantMode } from '../../editor/character-deformation';
+import type { ViewportQuality } from '../../editor/render-quality';
 
 const views: EditorViewport[] = [];
 const containers: HTMLElement[] = [];
@@ -34,7 +37,9 @@ function fixtureScene(): SceneDocument {
     return scene;
 }
 async function create(
-    backend: 'webgl2' | 'webgpu'
+    backend: 'webgl2' | 'webgpu',
+    quality?: ViewportQuality,
+    deformation?: PennantMode
 ): Promise<{ view: EditorViewport; errors: string[]; container: HTMLElement }> {
     const container = document.createElement('div');
     container.style.cssText = 'width:64px;height:64px;position:relative';
@@ -51,6 +56,8 @@ async function create(
         {
             mode: 'player',
             backend,
+            ...(quality ? { quality } : {}),
+            ...(deformation ? { deformation } : {}),
             autoStart: false,
             managePageLifecycle: false
         }
@@ -155,6 +162,124 @@ describe('standalone Player uses the shared viewport', () => {
             }
         });
     }
+
+    for (const backend of ['webgl2', 'webgpu'] as const) {
+        it(`compares shadowed local lights, temporal edges and indirect light along the same route on ${backend}`, async () => {
+            const scene = fixtureScene();
+            scene.environment.ambientIntensity = 0.08;
+            scene.nodes['lamp'] = {
+                ...node('light', 2),
+                light: { kind: 'spot', color: '#ffffff', intensity: 8, range: 9, shadows: true }
+            };
+            scene.nodes['fill'] = {
+                ...node('light', 2),
+                light: { kind: 'point', color: '#ffaa99', intensity: 2, range: 7, shadows: false }
+            };
+            scene.materials['wall'] = { name: 'Wall', color: '#dddccc', roughness: 1, metallic: 0 };
+            const wall = node('mesh', -0.8);
+            wall.transform.scale = { x: 4, y: 3, z: 0.2 };
+            scene.nodes['wall'] = { ...wall, geometry: 'cube', material: 'wall' };
+            const rail = node('mesh', 0.9);
+            rail.transform.rotation.z = 17;
+            rail.transform.scale = { x: 0.075, y: 2.2, z: 0.1 };
+            scene.nodes['rail'] = { ...rail, geometry: 'cube', material: 'red' };
+            const drawCounts: number[] = [];
+            const captures: Uint8Array[] = [];
+            for (const quality of ['forward', 'temporal', 'indirect'] as const) {
+                const { view, errors } = await create(backend, quality);
+                view.setScene(scene);
+                view.setCamera('camera');
+                expect(view.getRuntimeNode('lamp')).toBeInstanceOf(H.SpotLight);
+                expect(view.getRuntimeNode('fill')).toBeInstanceOf(H.PointLight);
+                view.runtimeStage.tick(0);
+                await view.runtimeStage.renderer.waitForIdle();
+                const target = view.runtimeStage.renderer.createRenderTarget({
+                    width: 64,
+                    height: 64,
+                    ...(quality === 'forward' ? {} : { depthStencilAttachment: false as const })
+                });
+                try {
+                    view.runtimeStage.renderer.setRenderTarget(target);
+                    const authoredCamera = scene.nodes['camera'];
+                    if (!authoredCamera) throw new Error('Missing route camera');
+                    const camera = structuredClone(authoredCamera.transform);
+                    for (let frame = 0; frame < 8; frame++) {
+                        camera.position.x = frame / 64;
+                        view.applyTransforms({ camera });
+                        view.runtimeStage.tick(16);
+                    }
+                    drawCounts.push(view.runtimeStage.renderer.renderInfo.drawCount);
+                    const image = await target.readColorAttachment();
+                    captures.push(new Uint8Array(image.data));
+                    expect(image.data.some((value, i) => i % 4 === 0 && value > 40)).toBe(true);
+                    expect(errors).toEqual([]);
+                } finally {
+                    view.runtimeStage.renderer.setRenderTarget(null);
+                    target.destroy();
+                    view.destroy();
+                }
+            }
+            expect(drawCounts[1]).toBeGreaterThan(drawCounts[0] ?? Infinity);
+            expect(drawCounts[2]).toBeGreaterThan(drawCounts[1] ?? Infinity);
+            for (let i = 1; i < captures.length; i++) {
+                const previous = captures[i - 1];
+                const current = captures[i];
+                if (!current || !previous) throw new Error('Missing comparison image');
+                expect(
+                    current.reduce(
+                        (sum, value, index) =>
+                            sum + Number(Math.abs(value - (previous[index] ?? 0)) > 2),
+                        0
+                    )
+                ).toBeGreaterThan(16);
+            }
+        }, 90000);
+    }
+
+    it('draws matching depth-tested courier pennants in the authored passage through the Player viewport', async () => {
+        const project = createLanternPassage();
+        const hall = project.scenes[project.activeSceneId];
+        if (!hall) throw new Error('Missing passage');
+        const compare: Uint8Array[] = [];
+        for (const mode of ['vertex', 'compute'] as const) {
+            const { view, errors } = await create('webgpu', 'forward', mode);
+            view.setScene(hall);
+            view.setCamera('camera');
+            const courier = view.getRuntimeNode('courier');
+            const anchor = view.getRuntimeNode('courier-pennant');
+            if (!anchor || !courier) throw new Error('Missing pennant attachment');
+            // Inspect the outer shoulder using the actual playable camera, looking from the side.
+            view.runtimeCamera
+                .setPosition(courier.x - 1.9, courier.y + 0.6, courier.z + 1.2)
+                .lookAt(new H.Vector3(courier.x - 0.15, courier.y + 0.4, courier.z));
+            view.stepModelAnimations(0.23);
+            const target = view.runtimeStage.renderer.createRenderTarget({
+                width: 128,
+                height: 128
+            });
+            try {
+                view.runtimeStage.renderer.setRenderTarget(target);
+                view.runtimeStage.tick(0);
+                const visible = (await target.readColorAttachment()).data;
+                anchor.visible = false;
+                view.runtimeStage.tick(0);
+                const hidden = (await target.readColorAttachment()).data;
+                expect(
+                    visible.reduce(
+                        (sum, v, i) => sum + Number(Math.abs(v - (hidden[i] ?? 0)) > 10),
+                        0
+                    )
+                ).toBeGreaterThan(24);
+                compare.push(visible);
+                expect(errors).toEqual([]);
+            } finally {
+                view.runtimeStage.renderer.setRenderTarget(null);
+                target.destroy();
+                view.destroy();
+            }
+        }
+        expect(compare[1]).toEqual(compare[0]);
+    }, 30000);
 
     it('keeps GLB clips on the explicit playback clock and restores their reference pose', async () => {
         const { view, errors } = await create('webgl2');

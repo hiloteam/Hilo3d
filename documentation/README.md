@@ -50,8 +50,10 @@ checkout. Start with [version boundaries](./VERSIONS.md) when using an installed
 
 - [AGENTS](../AGENTS.md) and [contributing](../.github/CONTRIBUTING.md): repository rules.
 - [Engineering](./ENGINEERING.md): toolchain, packages, testing, CI and release workflow.
-- [Roadmap](./ROADMAP.md): implemented slices, evidence gates, extensions and unstarted work.
-- [Rendering roadmap](./MODERN_WEBGPU_RENDERING_ROADMAP.md): A0/M0 and remaining rendering work.
+- [Engine roadmap](./ROADMAP.md) covers the source audit, frame budgets, world streaming and
+  playable Studio milestones.
+- [Rendering roadmap](./MODERN_WEBGPU_RENDERING_ROADMAP.md) specifies WebGPU experiments, portable
+  paths and quality comparisons.
 - [Physics rollout](./PHYSICS_IMPLEMENTATION_PLAN.md): delivered P0–P4 and planned P5.
 - [Archive](./archive/README.md): historical designs and dated validation; not current instructions.
 

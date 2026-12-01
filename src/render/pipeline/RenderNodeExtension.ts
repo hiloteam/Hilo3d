@@ -64,7 +64,9 @@ export interface RenderNodeExtension {
 
 /** Read and validate an optional render-node extension without importing its addon package. */
 export function getRenderNodeExtension(node: Node): RenderNodeExtension | null {
-    const extension: unknown = Reflect.get(node, RENDER_NODE_EXTENSION);
+    const extension = (node as { readonly [RENDER_NODE_EXTENSION]?: unknown })[
+        RENDER_NODE_EXTENSION
+    ];
     if (extension === undefined || extension === null) return null;
     if (typeof extension !== 'object') {
         throw new TypeError('Render node extensions must be objects.');

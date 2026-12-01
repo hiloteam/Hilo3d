@@ -114,7 +114,11 @@ import type {
     RenderPipelineHistoryTextureDescriptor,
     RenderPipelineTextureDescriptor
 } from './ScriptableRenderGraph';
-import { getRenderNodeExtension, type RenderNodeGPUExtension } from './RenderNodeExtension';
+import {
+    getRenderNodeExtension,
+    RENDER_NODE_EXTENSION,
+    type RenderNodeGPUExtension
+} from './RenderNodeExtension';
 import type { RenderGraphTimelineSnapshot } from '../graph/RenderGraphTimeline';
 import type { RenderPipelineTextureFormat } from './RenderPipelineTexture';
 import {
@@ -1769,6 +1773,7 @@ class ClusteredForwardPlusPipeline implements RenderPipeline {
     #activeObjectHighWater = 0;
     #objectCount = 0;
     #fallbackObjectCount = 0;
+    #mayHaveAddonNodes = false;
     #fallbackHasOpaque = false;
     #fallbackHasTransparent = false;
     #fallbackHasCompatibilityTransparent = false;
@@ -2213,6 +2218,8 @@ class ClusteredForwardPlusPipeline implements RenderPipeline {
                 this.recordGPUShadows(context, shadowResources);
             }
         }
+        // Renderer-list callbacks can install new addons after collection, even on ordinary nodes.
+        const needsAddonTraversal = this.#mayHaveAddonNodes || fallbackCulling !== null;
         this.#ddgiProbeData = null;
         if (this.#dynamicGlobalIllumination !== null && this.#rayTracingScene !== null) {
             this.#usedMeshletRayGeometry.clear();
@@ -2542,7 +2549,11 @@ class ClusteredForwardPlusPipeline implements RenderPipeline {
             }
         }
         // Post-resolve transparent color must not replace opaque motion or invalidate opaque TAA.
-        if (temporalReactiveMask !== null && this.hasVisibleGPUOpaqueParticles(context)) {
+        if (
+            needsAddonTraversal &&
+            temporalReactiveMask !== null &&
+            this.hasVisibleGPUOpaqueParticles(context)
+        ) {
             this.#transparentTemporal?.forceReactive(context, temporalReactiveMask);
         }
         const combinedTemporalReactiveMask = temporalReactiveMask;
@@ -2612,7 +2623,8 @@ class ClusteredForwardPlusPipeline implements RenderPipeline {
                 ambientOcclusion
             );
         }
-        this.recordGPUSceneParticipants(context, sceneColor, sceneDepth, 'opaque', sceneScale);
+        if (needsAddonTraversal)
+            this.recordGPUSceneParticipants(context, sceneColor, sceneDepth, 'opaque', sceneScale);
         if (
             materialAttributes !== null &&
             fallbackCulling !== null &&
@@ -2791,7 +2803,7 @@ class ClusteredForwardPlusPipeline implements RenderPipeline {
             resolvedSceneColor = resolved?.color ?? volumetricSceneColor;
             resolvedSceneDepth = resolved?.depth ?? sceneDepth;
         }
-        const hasParticipants = this.hasGPUSceneParticipants(context);
+        const hasParticipants = needsAddonTraversal && this.hasGPUSceneParticipants(context);
         const hasPostResolveDraws = this.#fallbackHasTransparent || hasParticipants;
         if (hasPostResolveDraws) {
             // Keep the existing culling/shadow identity. GPU-managed objects replay their compact
@@ -3691,6 +3703,7 @@ class ClusteredForwardPlusPipeline implements RenderPipeline {
         this.#fallbackWithoutMaterialAttributes.length = 0;
         this.#materialAttributeExcludedMeshes.length = 0;
         this.#fallbackObjectCount = 0;
+        this.#mayHaveAddonNodes = false;
         this.#fallbackHasOpaque = false;
         this.#fallbackHasTransparent = false;
         this.#fallbackHasCompatibilityTransparent = false;
@@ -3708,6 +3721,10 @@ class ClusteredForwardPlusPipeline implements RenderPipeline {
         const temporalEnabled = this.#temporal !== null;
 
         context.scene.traverse(node => {
+            // An addon can expose a dynamic getter, and an invisible subtree can still simulate.
+            // Leave those paths live without invoking addon getters during object collection.
+            this.#mayHaveAddonNodes ||=
+                RENDER_NODE_EXTENSION in node || (!node.visible && node.children.length > 0);
             if (!node.visible) return Node.TRAVERSE_STOP_CHILDREN;
             if (node instanceof Mesh && !node.isDestroyed) {
                 const logicalIndex = this.findLogicalBucket(node);

@@ -57,7 +57,9 @@ export function createScript(id: string, name = 'Rotate object'): ScriptDocument
 
 /** Validated commands address the bound scene node, never native addon handles. */
 export type ScriptComponentCommand =
-    | { nodeId: string; type: 'applyImpulse'; x: number; y: number; z: number }
+    | { nodeId: string; type: 'applyImpulse' | 'moveCharacter'; x: number; y: number; z: number }
+    | { nodeId: string; type: 'prefetch'; sceneId: string }
+    | { nodeId: string; type: 'travel'; sceneId: string }
     | { nodeId: string; type: 'emitParticles'; count: number }
     | { nodeId: string; type: 'playAudio' | 'stopAudio' };
 
@@ -84,14 +86,41 @@ export function validateScriptCommands(
         const components = scene.nodes[nodeId]?.components;
         const type = command['type'];
         const allowed =
-            type === 'applyImpulse'
+            type === 'applyImpulse' || type === 'moveCharacter'
                 ? ['nodeId', 'type', 'x', 'y', 'z']
-                : type === 'emitParticles'
-                  ? ['nodeId', 'type', 'count']
-                  : ['nodeId', 'type'];
+                : type === 'travel' || type === 'prefetch'
+                  ? ['nodeId', 'type', 'sceneId']
+                  : type === 'emitParticles'
+                    ? ['nodeId', 'type', 'count']
+                    : ['nodeId', 'type'];
         if (Object.keys(command).some(key => !allowed.includes(key)))
             throw new Error('Unknown script component command field.');
-        if (type === 'applyImpulse') {
+        if (type === 'travel' || type === 'prefetch') {
+            const sceneId = command['sceneId'];
+            if (
+                typeof sceneId !== 'string' ||
+                sceneId.length > 64 ||
+                !/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/u.test(sceneId) ||
+                sceneId === 'constructor' ||
+                sceneId === 'prototype'
+            )
+                throw new Error('Invalid destination scene ID');
+            result.push({ type, nodeId, sceneId });
+        } else if (type === 'moveCharacter') {
+            const x = command['x'],
+                y = command['y'],
+                z = command['z'];
+            if (components?.physics?.body !== 'kinematic' || components.physics.sensor)
+                throw new Error('Character movement requires a solid kinematic collider.');
+            if (
+                typeof x !== 'number' ||
+                typeof y !== 'number' ||
+                typeof z !== 'number' ||
+                ![x, y, z].every(n => Number.isFinite(n) && Math.abs(n) <= 1)
+            )
+                throw new Error('Character movement must be within one meter per axis per tick.');
+            result.push({ type, nodeId, x, y, z });
+        } else if (type === 'applyImpulse') {
             if (components?.physics?.body !== 'dynamic')
                 throw new Error('applyImpulse requires a dynamic physics component.');
             const x = command['x'];

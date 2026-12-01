@@ -157,9 +157,11 @@ Explore the
 [Neon Reliquary volumetrics](https://hilo3d.js.org/examples/volumetric_neon_reliquary.html), and
 [Stormfront Observatory](https://hilo3d.js.org/examples/stormfront_observatory.html).
 
-See the [modern WebGPU rendering roadmap](./documentation/MODERN_WEBGPU_RENDERING_ROADMAP.md) for
-the exact completed boundaries, remaining compatibility paths, and future streaming/virtualization
-work.
+In Studio, open **Projects → Create Lantern Passage game** for an editable two-scene game with
+neighbor prefetch, collision-constrained movement and checkpoints.
+[Play and export](./documentation/PLAYER.md#lantern-passage).
+[Engine roadmap](./documentation/ROADMAP.md) ·
+[Rendering roadmap](./documentation/MODERN_WEBGPU_RENDERING_ROADMAP.md).
 
 ## Rendering profiles
 

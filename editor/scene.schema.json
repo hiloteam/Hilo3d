@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://hilo3d.js.org/editor/scene.schema.json",
   "title": "Hilo3D Scene v3",
-  "description": "Editable scene source. IDs are semantic stable keys; positions use meters, rotations use Euler degrees, colors use sRGB. Parent cycles, dangling references, more than 8 directional lights (including hidden lights), hierarchy depth above 64, and documents above 2 MiB are additionally rejected at runtime. The importer migrates primitive-only v1 and v2 documents to v3. Components require version 3. Particle, audio and rigid-body ownership budgets are also validated at runtime. Asset and script references are resolved by the containing project.",
+  "description": "Editable scene source. IDs are semantic stable keys; positions use meters, rotations use Euler degrees, colors use sRGB. Parent cycles, dangling references, more than 8 directional, 8 spot or 16 point lights (including hidden lights), hierarchy depth above 64, and documents above 2 MiB are additionally rejected at runtime. The importer migrates primitive-only v1 and v2 documents to v3. Components require version 3. Particle, audio and rigid-body ownership budgets are also validated at runtime. Asset and script references are resolved by the containing project.",
   "type": "object",
   "additionalProperties": false,
   "required": ["format", "version", "name", "units", "environment", "materials", "nodes"],
@@ -201,7 +201,7 @@
       "required": ["kind", "color", "intensity"],
       "properties": {
         "kind": {
-          "enum": ["directional", "ambient"]
+          "enum": ["directional", "ambient", "point", "spot"]
         },
         "color": {
           "$ref": "#/$defs/color"
@@ -210,6 +210,36 @@
           "type": "number",
           "minimum": 0,
           "maximum": 100
+        },
+        "range": {
+          "type": "number",
+          "minimum": 0.1,
+          "maximum": 1000
+        },
+        "shadows": {
+          "type": "boolean"
+        }
+      },
+      "if": {
+        "properties": {
+          "kind": {
+            "enum": ["point", "spot"]
+          }
+        }
+      },
+      "then": {
+        "required": ["range", "shadows"]
+      },
+      "else": {
+        "not": {
+          "anyOf": [
+            {
+              "required": ["range"]
+            },
+            {
+              "required": ["shadows"]
+            }
+          ]
         }
       }
     },

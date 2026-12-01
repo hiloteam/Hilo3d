@@ -1,3 +1,4 @@
+import { sampleGameActions, connectedGamepad, type ActionState } from './game-input';
 import { cloneScene, validateTransform, type SceneDocument, type SceneNode } from './scene';
 import {
     validateScript,
@@ -22,6 +23,7 @@ interface Pending {
     timer: number;
 }
 export interface ScriptInput {
+    actions?: ActionState;
     keys: readonly string[];
     pointer: { x: number; y: number; buttons: number };
 }
@@ -204,7 +206,10 @@ export class ScriptRuntime {
                 dynamicIds: [...this.activeIds].filter(
                     nodeId => scene.nodes[nodeId]?.components?.physics?.body === 'dynamic'
                 ),
-                input: this.input,
+                input: {
+                    ...this.input,
+                    actions: sampleGameActions(this.input.keys, connectedGamepad())
+                },
                 dt,
                 time
             });
@@ -251,6 +256,12 @@ export class ScriptRuntime {
                 this.baseline,
                 this.activeIds
             );
+            for (const command of this.commands) {
+                if (command.type === 'moveCharacter' && Object.hasOwn(result, command.nodeId))
+                    throw new Error(
+                        'Character movement and script transform edits cannot own the same node in one step.'
+                    );
+            }
             pending.resolve(result);
         } catch (error) {
             pending.reject(error instanceof Error ? error : new Error(String(error)));

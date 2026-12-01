@@ -13,6 +13,7 @@
                 <strong id="title">Hilo Player</strong>
                 <select id="scene" aria-label="Scene"></select>
                 <button id="pause" disabled>Pause</button>
+                <button id="checkpoint" hidden>Save checkpoint</button>
                 <button id="restart" disabled>Restart</button>
                 <button id="fullscreen">Full screen</button>
                 <span id="backend"></span>
@@ -21,10 +22,26 @@
                 <span class="eyebrow">MADE WITH HILO STUDIO</span>
                 <h1 id="welcome-title">Opening experience</h1>
                 <p id="status" role="status">Loading scenes and assets…</p>
+                <label for="quality">Rendering quality</label>
+                <select id="quality">
+                    <option value="">Standard</option>
+                    <option value="forward">HDR reference</option>
+                    <option value="temporal">HDR + temporal AA</option>
+                    <option value="indirect">HDR + temporal AA + indirect light</option>
+                </select>
                 <button id="start" disabled>Start experience</button>
             </section>
+            <details id="game-controls">
+                <summary>Game controls</summary>
+                <div class="action-buttons"></div>
+                <details>
+                    <summary>Keyboard bindings</summary>
+                    <div class="action-bindings"></div>
+                </details>
+            </details>
             <p id="error" role="alert" hidden></p>
         </main>
+        <script type="module" src="./game-controls.ts"></script>
         <script type="module" src="./main.ts"></script>
     </body>
 </html>

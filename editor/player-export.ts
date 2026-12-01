@@ -1,6 +1,7 @@
+import { packPlayerContent } from './player-content';
 import { readBoundedResponse } from './bounded-response';
 import { assetHash } from './assets';
-import { createStoredArchive, exportProjectArchive } from './project-archive';
+import { createDeploymentArchive, exportProjectArchive } from './project-archive';
 import { validateProject, type ProjectDocument } from './project';
 import { validatePlayerManifest, type PlayerManifest } from './player-manifest';
 
@@ -42,6 +43,8 @@ function template(value: unknown): PlayerTemplate {
             !/^[A-Za-z0-9_-][A-Za-z0-9_./-]*$/u.test(path) ||
             path.split('/').some(part => !part || part === '.' || part === '..') ||
             reserved.has(path) ||
+            path === 'content' ||
+            path.startsWith('content/') ||
             paths.has(path) ||
             typeof bytes !== 'number' ||
             !Number.isSafeInteger(bytes) ||
@@ -105,7 +108,7 @@ export async function exportPlayerArchive(
     signal?.throwIfAborted();
     files.set('project.zip', new Uint8Array(await workspace.arrayBuffer()));
     const encoder = new TextEncoder();
-    files.set('player.json', encoder.encode(`${JSON.stringify(manifest, null, 2)}\n`));
+    packPlayerContent(files, valid, manifest);
     files.set(
         'README.md',
         encoder.encode(
@@ -113,8 +116,5 @@ export async function exportPlayerArchive(
         )
     );
     onProgress('Creating website ZIP…');
-    return createStoredArchive(files, {
-        entryBytes: 96 * 1024 * 1024,
-        expandedBytes: 127 * 1024 * 1024
-    });
+    return createDeploymentArchive(files);
 }

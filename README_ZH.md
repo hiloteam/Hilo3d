@@ -155,7 +155,9 @@ Scene 覆盖范围内的兼容 Mesh 会继续走共享 Forward 路径，并合�
 [Neon Reliquary 体积光](https://hilo3d.js.org/examples/volumetric_neon_reliquary.html)和
 [Stormfront Observatory](https://hilo3d.js.org/examples/stormfront_observatory.html)。
 
-完整的已完成边界、兼容路径和后续流送/虚拟化工作见
+Hilo Studio 的 Projects 面板可创建 Lantern
+Passage。导出后能从静态网站运行，边玩边预取庭院，并在折返时恢复已经打开的闸门。[玩法与导出](./documentation/PLAYER.md#lantern-passage)。
+[引擎路线图](./documentation/ROADMAP.md) ·
 [现代 WebGPU 渲染路线图](./documentation/MODERN_WEBGPU_RENDERING_ROADMAP.md)。
 
 ## 渲染 Profile

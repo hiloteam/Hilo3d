@@ -350,7 +350,9 @@ complete release/browser matrix.
 
 The later SSR spatial-filter correction at `6bc7bd57` closed the historical rapid-orbit gate
 recorded below. The original four Afterimage tests passed unchanged on both software WebGPU and
-native Metal. Current combined rendering acceptance is recorded in the [roadmap](./ROADMAP.md).
+native Metal. The
+[October acceptance record](./validation/RENDERING_2026-11-29.md#rendering-acceptance-2026-10-13)
+lists the combined rendering checks.
 
 ## Validation recorded on 2026-09-20
 

@@ -35,18 +35,30 @@ view during playback.
 ## Deployment layout and versions
 
 The website contains `index.html`, compiled JavaScript/CSS and local WASM resources, `player.json`,
-`project.zip`, a README, the Hilo3D license and dependency notices. `project.zip` is the editable
-Studio workspace with scene documents, scripts and binary assets; source names, checksums and
-user-supplied asset license/attribution metadata are retained. Website export does not conceal
-script source or assets. Keep a source project backup and distribute assets under their applicable
-licenses.
+content-addressed files in `content/`, `project.zip`, a README, the Hilo3D license and dependency
+notices. `project.zip` is the editable Studio workspace with scene documents, scripts and binary
+assets; source names, checksums and user-supplied asset license/attribution metadata are retained.
+Website export does not conceal script source or assets. Keep a source project backup and distribute
+assets under their applicable licenses.
 
-`player.json` uses `format: "hilo3d-player"`, version 1. It selects the title, first scene,
-per-scene camera and timeline clip, and controls visibility. Scene and clip IDs are checked against
-the bundled project. The Player requires an exact match between the manifest's `engineVersion` and
-its compiled engine version. Studio additionally verifies the production template inventory, sizes
-and SHA-256 hashes before packaging it. Re-export from the matching Studio build when updating the
-runtime.
+New exports use a version 2 `hilo3d-player` deployment index. It names the project revision,
+starting scene, and each scene's name, SHA-256 and byte length. The Player fetches the chosen scene
+and its referenced GLBs, images, WAVs and scripts before play. Timeline clips and flattened prefab
+nodes are included with the scene. Each asset or script payload has one content-addressed URL
+throughout the deployment. The complete editable workspace remains downloadable as `project.zip`.
+The v1 reader still loads the archive for a v1 manifest. Both readers require the manifest's exact
+`engineVersion`. Studio verifies the production template inventory, sizes and hashes before export.
+
+Each independent resource has a bounded HTTP read and a checked digest. The scene directory has at
+most 32 entries. Scene metadata is capped at 32 MiB, individual asset payloads at 16 MiB and their
+aggregate at 64 MiB per scene. A script can request one neighbor with `ctx.prefetch(sceneId)` while
+the active scene plays. Repeating that demand shares the pending load. A different neighbor cancels
+the previous request. The active scene and one prospective scene can both own CPU source data during
+a transition. Scene selection or `ctx.travel(sceneId)` validates the destination before replacing
+the active scene and registering its assets with the shared viewport. Runtime nodes and physics
+resources are created when the destination activates. A failed fetch leaves the existing scene
+available for play and a new travel request can retry. This is scene-level streaming. The website
+ZIP has a 256 MiB cap including the editable archive, compiled Player and runtime chunks.
 
 URLs are relative to the deployed directory, supporting both domain-root and subdirectory hosting.
 No editor server, CDN, package registry or development tool is needed by visitors. Serve the whole
@@ -60,6 +72,67 @@ for local testing. `?backend=webgl2` and `?backend=webgpu` request an explicit b
 parameter uses the engine's `auto` policy. Explicit WebGPU failure is surfaced rather than silently
 selecting WebGL2. Both backends use the shared renderer, Render Graph and portable RHI, including
 particle rendering. Browser audio playback remains subject to a user gesture and device policy.
+
+## Lantern Passage
+
+In **Projects**, choose **Create Lantern Passage game** to create a separate editable project. In
+**Publish website**, enable **Remember gameplay checkpoints on this device** and download the ZIP.
+Start the exported game, move right to the gate, open it, walk to the east end and travel. From the
+west end of the courtyard, travel again to return. The gate stays open. A reload starts at the last
+saved scene. The same portals work in Studio Play with temporary progress until Stop.
+
+| Action             | Default keyboard   | Standard gamepad    |
+| ------------------ | ------------------ | ------------------- |
+| Move               | Left / Right arrow | Left stick or D-pad |
+| Open the gate      | Space              | Primary button      |
+| Travel at the exit | E                  | Secondary button    |
+
+The Player's **Game controls** panel provides touch buttons and lets players rebind keys for the
+session. The reference level uses a solid kinematic capsule, a moving gate collider, a positional
+PCM chime and stride animation driven by actual displacement. The courtyard includes thin rails and
+moving foliage. Use the welcome screen quality selector to compare the same route and output size.
+
+With checkpoints enabled, **Save checkpoint** pauses at the boundary of a completed fixed step and
+records changed local transforms by scene and node ID. Scene transitions also save the outgoing
+poses. The active cell is published after successful activation. Restart clears that cell's saved
+poses. Saves have a one-million-character limit and are scoped to site path, project and revision. A
+restore rebuilds component runtimes from those poses. Physics velocities, worker-local fields,
+animation clocks, particles and playing voices start a new session.
+
+Authored update scripts read `ctx.input.actions` (left, right, open and travel).
+`ctx.trackedPosition(nodeId)` reads a detached local position for another script-bound node in the
+same scene. `ctx.moveCharacter(x,y,z)` requests world-space movement in meters on a solid kinematic
+body, once per tick and up to one meter per axis. Choose a movement command or direct script
+transform edits for that node in a given tick. The controller resolves collisions before the next
+pose is published. `ctx.prefetch(sceneId)` stages an authored destination on the Player.
+`ctx.travel(sceneId)` requests a transition after that tick commits. The destination must be a scene
+in the same deployment. [Reference project](../editor/lantern-passage.ts) ·
+[Static export tests](../test/ui/player-export.spec.ts).
+
+## Comparing rendering on a playable level
+
+Choose a rendering quality on the exported Player's welcome screen before starting the game.
+Standard preserves the original Forward appearance. The three HDR choices use the same single-sample
+resolution, manual exposure and PBR-neutral display transform. The reference uses direct lighting,
+Temporal adds native TAA, and Indirect also traces diffuse screen-space lighting at half resolution
+with six rays and two denoising passes. Bookmark a configuration with `?quality=forward`,
+`?quality=temporal` or `?quality=indirect`. Select the same backend, camera, scene and input
+sequence for comparisons. All three profiles use the shared Forward graph on WebGPU and WebGL2. The
+editing viewport keeps its exact-color object picking path.
+
+In Lantern Passage on WebGPU, the courier's pennant can evaluate two joints and one morph in the
+vertex stage of both its depth and color passes, or compute the posed stream once for the same
+passes. Compare `?backend=webgpu&quality=forward&deformation=vertex` with
+`?backend=webgpu&quality=forward&deformation=compute`. Add `&poseView=motion` to display the
+projected motion using the previous submitted pose and camera. The pennant attaches to the
+`courier-pennant` group and advances on the fixed playback clock. Its six vertices use 384 transient
+bytes in the compute path and one workgroup per visible frame. Depth testing uses the actual scene.
+A light-space fixture reuses the same computed vertices when drawing the caster depth and camera
+color, then samples the depth on a receiver. The production shadow atlas and main motion pass still
+prepare ordinary mesh inputs. General compute deformation for imported GLBs needs both preparers to
+accept the posed streams and track their revisions. The pennant is an opt-in comparison with one
+perspective view per frame.
+[Shadow, motion and recovery tests](../test/spec/renderer/ComputeSkinningComparison.test.ts).
 
 ## Authored components
 

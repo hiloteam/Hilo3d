@@ -20,7 +20,13 @@ export interface SceneMaterial {
     emissiveColor?: string;
 }
 
-/** Authoring data only: stable record keys provide identity independently of display names. */
+/** Persisted light settings in scene-local coordinates. */
+export type SceneLight = { color: string; intensity: number } & (
+    | { kind: 'directional' | 'ambient' }
+    | { kind: 'point' | 'spot'; range: number; shadows: boolean }
+);
+
+/** Stable project keys identify authored nodes independently of their display names. */
 export interface SceneNode {
     name: string;
     type: 'group' | 'mesh' | 'light' | 'model' | 'camera';
@@ -38,11 +44,7 @@ export interface SceneNode {
     };
     geometry?: 'cube' | 'sphere' | 'cylinder' | 'plane';
     material?: string;
-    light?: {
-        kind: 'directional' | 'ambient';
-        color: string;
-        intensity: number;
-    };
+    light?: SceneLight;
 }
 
 /** Versioned scene source, designed for focused human and AI edits and readable Git diffs. */
@@ -262,15 +264,27 @@ function node(value: unknown, path: string): SceneNode {
     }
     if (kind === 'light') {
         const light = record(input['light'], `${path}.light`);
-        fields(light, `${path}.light`, ['kind', 'color', 'intensity']);
-        if (light['kind'] !== 'directional' && light['kind'] !== 'ambient') {
-            invalid(`${path}.light.kind`, 'expected directional or ambient');
-        }
-        result.light = {
-            kind: light['kind'],
+        const lightKind = light['kind'];
+        const properties = {
             color: color(light['color'], `${path}.light.color`),
             intensity: number(light['intensity'], `${path}.light.intensity`, 0, 100)
         };
+        if (lightKind === 'point' || lightKind === 'spot') {
+            fields(light, `${path}.light`, ['kind', 'color', 'intensity', 'range', 'shadows']);
+            if (typeof light['shadows'] !== 'boolean')
+                invalid(`${path}.light.shadows`, 'expected a boolean');
+            result.light = {
+                kind: lightKind,
+                ...properties,
+                range: number(light['range'], `${path}.light.range`, 0.1, 1000),
+                shadows: light['shadows']
+            };
+        } else {
+            fields(light, `${path}.light`, ['kind', 'color', 'intensity']);
+            if (lightKind !== 'directional' && lightKind !== 'ambient')
+                invalid(`${path}.light.kind`, 'expected directional, ambient, point or spot');
+            result.light = { kind: lightKind, ...properties };
+        }
     } else if (Object.hasOwn(input, 'light')) {
         invalid(path, 'only light nodes may define light properties');
     }
@@ -346,14 +360,19 @@ function validate(value: unknown): SceneDocument {
         identifier(id, `scene.nodes.${id}`);
         nodes[id] = node(inputNodes[id], `scene.nodes.${id}`);
     }
-    const directionalLights = Object.values(nodes).filter(
-        item => item.light?.kind === 'directional'
-    );
-    if (directionalLights.length > MAX_DIRECTIONAL_LIGHTS) {
-        invalid(
-            'scene.nodes',
-            `directional light limit is ${String(MAX_DIRECTIONAL_LIGHTS)} (including hidden lights)`
-        );
+    for (const [kind, limit] of [
+        ['directional', MAX_DIRECTIONAL_LIGHTS],
+        ['point', 16],
+        ['spot', 8]
+    ] as const) {
+        const matching = Object.values(nodes).filter(item => item.light?.kind === kind);
+        if (matching.length > limit)
+            invalid(
+                'scene.nodes',
+                `${kind} light limit is ${String(limit)} (including hidden lights)`
+            );
+        if (kind !== 'directional' && matching.length > 0 && input['version'] !== 3)
+            invalid('scene.nodes', 'local lights require scene version 3');
     }
     for (const [id, item] of Object.entries(nodes)) {
         if (item.material !== undefined && !Object.hasOwn(materials, item.material)) {

@@ -124,6 +124,10 @@ by each stream; caller-created blob URLs remain the caller's responsibility.
 
 ## Clock, transforms and voice policy
 
+Spatial listener updates use timestamped Web Audio parameters where available. On browsers with
+vector setter methods the same position, forward and up vectors are applied together whenever that
+vector changes. Listener updates use the audio context supplied to the engine.
+
 All playback times, fades and velocities use **seconds**, independent of Stage's millisecond delta.
 The audio clock is authoritative, including when no visual frames are submitted. Call `update()`
 each application frame: virtual completion, promotions, transforms, occlusion and ducking depend on

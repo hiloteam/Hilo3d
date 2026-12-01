@@ -101,9 +101,9 @@ Final broader checks passed: 298 files / 2723 tests with merged global coverage,
 cases, 27 native cases, three visual cases, renderer architecture and RHI suites, TypeScript, lint,
 format, API, installed-package consumers, examples and site builds. Detailed commands, coverage
 percentages and limitations are in the
-[roadmap acceptance record](./ROADMAP.md#soft-matter-acceptance-2026-10-18). Screenshots and timings
-are functional evidence; they do not establish an enrolled performance baseline or image equivalence
-to the generated concept.
+[dated acceptance record](./validation/RENDERING_2026-11-29.md#soft-matter-acceptance-2026-10-18).
+Screenshots and timings are functional evidence; they do not establish an enrolled performance
+baseline or image equivalence to the generated concept.
 
 ## Concept provenance
 

@@ -119,7 +119,8 @@ export function assetHash(bytes: Uint8Array): string {
     return Array.from(state, value => value.toString(16).padStart(8, '0')).join('');
 }
 
-function encode(bytes: Uint8Array): string {
+/** Encode a verified deployment payload in the portable project representation. */
+export function encodeAssetBytes(bytes: Uint8Array): string {
     const parts: string[] = [];
     for (let offset = 0; offset < bytes.length; offset += 8192) {
         parts.push(String.fromCharCode(...bytes.subarray(offset, offset + 8192)));
@@ -142,7 +143,7 @@ function decode(data: string): Uint8Array<ArrayBuffer> {
         throw new Error('Asset contains invalid base64');
     }
     const bytes = Uint8Array.from(binary, character => character.charCodeAt(0));
-    if (bytes.length > MAX_ASSET_BYTES || encode(bytes) !== data)
+    if (bytes.length > MAX_ASSET_BYTES || encodeAssetBytes(bytes) !== data)
         throw new Error('Asset contains noncanonical or oversized base64');
     return bytes;
 }
@@ -881,7 +882,7 @@ export async function importAsset(file: File): Promise<ProjectAsset> {
         size: bytes.length,
         hash,
         source: { fileName: file.name, importedAt: new Date().toISOString() },
-        data: encode(bytes)
+        data: encodeAssetBytes(bytes)
     });
     await validateProjectAssetDecoding({ [asset.id]: asset });
     return asset;

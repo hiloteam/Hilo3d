@@ -259,6 +259,85 @@ describe('shared scene draw preparation', () => {
         }
     });
 
+    it('avoids empty Clustered addon walks and sees hidden or newly attached participants', async () => {
+        const geometry = new H.BoxGeometry();
+        const material = new H.PBRMaterial({ emissionFactor: new H.Color(1, 0, 0) });
+        const factory = new H.ClusteredForwardPlusPipelineFactory({
+            buckets: [{ geometry, material }],
+            maxObjects: 4,
+            maxLights: 1,
+            maxLightIndices: 8,
+            maxViewportWidth: 32,
+            maxViewportHeight: 32,
+            bloomStrength: 0
+        });
+        const renderer = await H.Renderer.create({
+            backend: 'webgpu',
+            domElement: document.createElement('canvas'),
+            width: 32,
+            height: 32,
+            antialias: false,
+            renderPipeline: factory
+        });
+        try {
+            const target = renderer.createRenderTarget({
+                width: 32,
+                height: 32,
+                depthStencilAttachment: false
+            });
+            const scene = new H.Node();
+            new H.Mesh({ geometry, material }).addTo(scene);
+            const view = camera();
+            const traverse = vi.spyOn(scene, 'traverse');
+            renderer.renderToTarget(target, scene, view);
+            // View preparation, world transforms and GPU Scene collection cover the whole tree.
+            expect(traverse.mock.calls.length).toBeLessThanOrEqual(3);
+            const pixels = (await target.readColorAttachment()).data;
+            expect(pixels[(16 * 32 + 16) * 4]).toBeGreaterThan(0);
+
+            const record = vi.fn<H.RenderNodeGPUExtension['record']>();
+            const submitted = vi.fn();
+            const extension: H.RenderNodeExtension = {
+                gpu: {
+                    hasOpaqueRenderers: false,
+                    hasPendingWork: true,
+                    requiresSampledDepth: false,
+                    isVisible: () => false,
+                    record,
+                    frameSubmitted: submitted,
+                    frameDiscarded: vi.fn()
+                }
+            };
+            const addon = new H.Node();
+            Reflect.set(addon, H.RENDER_NODE_EXTENSION, extension);
+            const hidden = new H.Node({ visible: false }).addChild(addon).addTo(scene);
+            renderer.renderToTarget(target, scene, view);
+            expect(record).toHaveBeenCalledOnce();
+            expect(record.mock.calls[0]?.slice(-2)).toEqual([false, 'transparent']);
+            expect(submitted).toHaveBeenCalledOnce();
+            expect((await target.readColorAttachment()).data).toEqual(pixels);
+
+            hidden.removeFromParent();
+            addon.removeFromParent();
+            traverse.mockClear();
+            record.mockClear();
+            renderer.renderToTarget(target, scene, view);
+            expect(traverse.mock.calls.length).toBeLessThanOrEqual(3);
+            expect(record).not.toHaveBeenCalled();
+
+            const direct = new H.Mesh({
+                geometry,
+                material: new H.BasicMaterial({ lightType: 'NONE' })
+            }).addTo(scene);
+            direct.on('beforeRender', () => addon.addTo(scene), true);
+            renderer.renderToTarget(target, scene, view, true);
+            expect(record).toHaveBeenCalledOnce();
+            expect(submitted).toHaveBeenCalledTimes(2);
+        } finally {
+            renderer.destroy();
+        }
+    });
+
     it('keeps previous Hi-Z outside a moving occluder and reveals objects in its old footprint', async () => {
         const geometry = new H.BoxGeometry(),
             material = new H.PBRMaterial();

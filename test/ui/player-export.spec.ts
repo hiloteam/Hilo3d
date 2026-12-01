@@ -38,12 +38,17 @@ interface StaticHost {
     origin: string;
     close(): Promise<void>;
 }
-async function host(directory: string, prefix: string): Promise<StaticHost> {
+async function host(
+    directory: string,
+    prefix: string,
+    beforeResponse?: (path: string) => Promise<void>
+): Promise<StaticHost> {
     const root = resolve(directory);
     const serve = async (url: string, response: ServerResponse): Promise<void> => {
         const pathname = decodeURIComponent(new URL(url, 'http://127.0.0.1').pathname);
         const route =
             prefix && pathname.startsWith(`${prefix}/`) ? pathname.slice(prefix.length) : pathname;
+        await beforeResponse?.(route);
         let path = resolve(root, `.${route}`);
         if (path !== root && !path.startsWith(`${root}${sep}`)) {
             response.writeHead(404).end();
@@ -316,6 +321,15 @@ for (const backend of ['webgl2', 'webgpu'] as const) {
             await download.saveAs(zipPath);
             const files = await extractWebsite(await readFile(zipPath), directory);
             expect(files.some(path => path.endsWith('.js'))).toBe(true);
+            const deploymentIndex = JSON.parse(
+                await readFile(resolve(directory, 'player.json'), 'utf8')
+            ) as {
+                version: number;
+                scenes: Record<string, { hash: string }>;
+            };
+            expect(deploymentIndex.version).toBe(2);
+            const secondHash = deploymentIndex.scenes['scene-second']?.hash;
+            expect(secondHash).toMatch(/^[a-f0-9]{64}$/u);
             expect(await readFile(resolve(directory, 'README.md'), 'utf8')).toContain(
                 'Subdirectory hosting'
             );
@@ -339,8 +353,19 @@ for (const backend of ['webgl2', 'webgpu'] as const) {
             const failures = await installPageFailureMonitor(page);
             try {
                 for (const route of ['/', '/Hilo3d/experience/']) {
+                    const firstRequest = requested.length;
+                    const secondResource = new URL(
+                        `content/${secondHash ?? ''}.bin`,
+                        `${published.origin}${route}`
+                    ).href;
                     await page.goto(`${published.origin}${route}?backend=${backend}&test=1`);
                     await expect(page.locator('#player')).toHaveAttribute('data-ready', 'true');
+                    expect(requested.slice(firstRequest)).not.toContain(secondResource);
+                    expect(
+                        requested
+                            .slice(firstRequest)
+                            .some(url => new URL(url).pathname.endsWith('/project.zip'))
+                    ).toBe(false);
                     await expect(page.locator('#backend')).toHaveText(backend.toUpperCase());
                     await expect
                         .poll(async () =>
@@ -397,6 +422,7 @@ for (const backend of ['webgl2', 'webgpu'] as const) {
                         'scene-second'
                     );
                     await expect(page.locator('#player')).toHaveAttribute('data-state', 'stopped');
+                    expect(requested.slice(firstRequest)).toContain(secondResource);
                     await page
                         .getByRole('button', { name: 'Start experience', exact: true })
                         .click();
@@ -490,6 +516,156 @@ for (const backend of ['webgl2', 'webgpu'] as const) {
         } finally {
             await editorFailures.dispose();
             await editorContext.close();
+            await published?.close();
+            await rm(directory, { recursive: true, force: true });
+        }
+    });
+}
+
+for (const backend of ['webgl2', 'webgpu'] as const) {
+    test(`Lantern Passage opens a physical gate, streams the courtyard and restores its checkpoint on ${backend}`, async ({
+        page
+    }, info) => {
+        const directory = await mkdtemp(resolve(tmpdir(), 'hilo-passage-'));
+        let releaseCourtyard: (() => void) | undefined;
+        const heldResponse = new Promise<void>(release => {
+            releaseCourtyard = release;
+        });
+        let published: StaticHost | undefined;
+        try {
+            await page.goto(`${editorHost.origin}/editor/?backend=${backend}`);
+            await expect(page.locator('#app')).toHaveAttribute('data-ready', 'true');
+            await page.getByRole('button', { name: 'Project browser', exact: true }).click();
+            await page.getByRole('button', { name: 'Create Lantern Passage game' }).click();
+            await expect(page.locator('#project-name')).toHaveText('Gatehouse');
+            const dialog = page.getByRole('dialog', { name: 'Project browser', exact: true });
+            if (await dialog.isVisible())
+                await dialog.getByRole('button', { name: 'Close project browser' }).click();
+            if (backend === 'webgl2') {
+                await page.getByLabel('Scene camera').selectOption('camera');
+                await page.getByRole('button', { name: 'Play scene', exact: true }).click();
+                await expect(page.locator('#app')).toHaveAttribute('data-play-state', 'playing');
+                await page.getByRole('button', { name: 'Pause scene', exact: true }).click();
+                await expect(page.locator('#app')).toHaveAttribute('data-play-state', 'paused');
+                await page.locator('#viewport canvas').click();
+                await page.keyboard.down('ArrowRight');
+                await page.keyboard.down('Space');
+                // Drive the real fixed-step command and wait for each completed simulation tick.
+                // The preview and its worker, physics world and render loop keep their normal clocks.
+                const routeSeconds = 2.2;
+                await page.locator('#step-play').evaluate(async (button, seconds) => {
+                    if (!(button instanceof HTMLButtonElement))
+                        throw new Error('Missing Step control');
+                    const clock = document.querySelector('#play-time');
+                    if (!clock) throw new Error('Missing Studio playback clock');
+                    const ticks = Math.floor(seconds * 60) + 1;
+                    for (let tick = 0; tick < ticks; tick++) {
+                        const previous = clock.textContent;
+                        await new Promise<void>(done => {
+                            const committed = new MutationObserver(() => {
+                                if (clock.textContent === previous) return;
+                                committed.disconnect();
+                                done();
+                            });
+                            committed.observe(clock, { childList: true });
+                            button.click();
+                        });
+                    }
+                }, routeSeconds);
+                expect(parseFloat(await page.locator('#play-time').innerText())).toBeGreaterThan(
+                    routeSeconds
+                );
+                await page.keyboard.up('Space');
+                await page.keyboard.up('ArrowRight');
+                await page.keyboard.down('e');
+                await page.getByRole('button', { name: 'Step one frame', exact: true }).click();
+                await expect(page.locator('.view-subtitle')).toHaveText('Lantern Courtyard');
+                await page.keyboard.up('e');
+                await page.getByRole('button', { name: 'Stop play mode', exact: true }).click();
+                await expect(page.locator('#project-name')).toHaveText('Gatehouse');
+                await expect(page.locator('.view-subtitle')).toHaveText('Studio workspace');
+            }
+            await page.getByRole('button', { name: 'Publish website', exact: true }).click();
+            await page.getByLabel('Remember gameplay checkpoints on this device').check();
+            const download = page.waitForEvent('download');
+            await page.getByRole('button', { name: 'Download website ZIP' }).click();
+            const path = info.outputPath('lantern-passage.zip');
+            await (await download).saveAs(path);
+            await extractWebsite(await readFile(path), directory);
+            const index = JSON.parse(await readFile(resolve(directory, 'player.json'), 'utf8')) as {
+                scenes: Record<string, { hash: string }>;
+            };
+            const courtyardHash = index.scenes['courtyard']?.hash;
+            if (!courtyardHash) throw new Error('Courtyard missing from deployment index');
+            expect(courtyardHash).toMatch(/^[a-f0-9]{64}$/u);
+            let courtyardRequests = 0;
+            published = await host(directory, '', async route => {
+                if (route === `/content/${courtyardHash}.bin`) {
+                    courtyardRequests++;
+                    await heldResponse;
+                }
+            });
+            await page.setViewportSize({ width: 480, height: 320 });
+            await page.goto(
+                `${published.origin}/?backend=${backend}&quality=${backend === 'webgpu' ? 'indirect' : 'forward'}&test=1`
+            );
+            await expect(page.locator('#player')).toHaveAttribute('data-ready', 'true');
+            await page.getByRole('button', { name: 'Start experience' }).click();
+            await expect(page.locator('#player')).toHaveAttribute('data-state', 'playing');
+            await page.getByRole('button', { name: 'Pause', exact: true }).click();
+            await expect(page.locator('#player')).toHaveAttribute('data-state', 'paused');
+            await page.locator('#viewport').focus();
+            const steps = async (count: number): Promise<void> => {
+                await page.evaluate(async n => {
+                    const player = (window as PlayerWindow).__HILO_PLAYER_TEST__;
+                    if (!player) throw new Error('Missing fixed-step controls');
+                    for (let i = 0; i < n; i++) await player.step();
+                }, count);
+            };
+            await page.keyboard.down('ArrowRight');
+            await steps(76);
+            const blocked = await snapshot(page);
+            expect(blocked.transforms['courier']?.x).toBeGreaterThan(-0.5);
+            expect(blocked.transforms['courier']?.x).toBeLessThan(0.7);
+            expect(blocked.transforms['gate']?.y).toBe(1);
+            await expect.poll(() => courtyardRequests).toBe(1);
+            await page.keyboard.down('Space');
+            await steps(1);
+            await page.keyboard.up('Space');
+            await steps(53);
+            await page.keyboard.up('ArrowRight');
+            const opened = await snapshot(page);
+            expect(opened.transforms['courier']?.x).toBeGreaterThan(2);
+            expect(opened.transforms['gate']?.y).toBeCloseTo(3.6);
+            releaseCourtyard?.();
+            await page.keyboard.down('e');
+            await steps(1);
+            await page.keyboard.up('e');
+            await expect(page.locator('#player')).toHaveAttribute('data-scene', 'courtyard');
+            await expect(page.locator('#player')).toHaveAttribute('data-state', 'playing');
+            await page.getByRole('button', { name: 'Save checkpoint', exact: true }).click();
+            expect(courtyardRequests).toBe(1);
+            await page.reload();
+            await expect(page.locator('#player')).toHaveAttribute('data-scene', 'courtyard');
+            await page.getByRole('button', { name: 'Start experience' }).click();
+            await expect(page.locator('#player')).toHaveAttribute('data-state', 'playing');
+            await page.getByRole('button', { name: 'Pause', exact: true }).click();
+            await expect(page.locator('#player')).toHaveAttribute('data-state', 'paused');
+            await page.locator('#viewport').focus();
+            await steps(1);
+            await page.keyboard.down('e');
+            await steps(1);
+            await page.keyboard.up('e');
+            await expect(page.locator('#player')).toHaveAttribute('data-scene', 'scene-main');
+            expect((await snapshot(page)).transforms['gate']?.y).toBeCloseTo(3.6);
+            await expect(page.locator('#error')).not.toBeVisible();
+            const pixels = PNG.sync.read(await page.locator('canvas').screenshot());
+            const colors = new Set<number>();
+            for (let i = 0; i < pixels.data.length; i += 256)
+                colors.add(pixels.data.readUInt32BE(i));
+            expect(colors.size).toBeGreaterThan(15);
+        } finally {
+            releaseCourtyard?.();
             await published?.close();
             await rm(directory, { recursive: true, force: true });
         }

@@ -1,314 +1,202 @@
 # Modern WebGPU rendering roadmap
 
-Status reviewed against source commit `6433334c` on 2026-09-20. This page tracks remaining work;
-[rendering architecture](./RENDERING_ARCHITECTURE.md) describes the implementation. The
-[earlier survey and completed work packages](./archive/MODERN_WEBGPU_RENDERING_ROADMAP.md) are
-historical. For cross-engine priorities and evidence gates, use [the main roadmap](./ROADMAP.md).
+Engineering notes for the [engine roadmap](./ROADMAP.md), reviewed against `3e15ee6b` on 2026-12-01.
+Each proposed change below has an existing renderer path to compare against and a workload that can
+establish whether it earns its frame cost.
 
-Implementation update: 2026-10-18. GI0 asset coverage, V0 shared-atlas shadows, DECAL0 and TRANS0
-have Unreleased source implementations and executable fixtures. MAT1 now also implements cloth, thin
-surfaces and bounded profile SSS; RG1 now implements bounded schedule/texture reuse; DEFORM0 remains
-unstarted. The bounded M0 group-LOD/geometry-page slice was added on 2026-10-28. Implementation does
-not close independent physical-performance or release evidence gates.
+## Capability envelope
 
-Current source also composes M0 with DDGI and directional virtual shadows, using the same staged
-resident pages and existing submission transactions. Current functional checks are recorded in the
-[2026-10-29 STRATA validation](./STRATA_SHOWCASE.md#validation), separately from the initial M0
-slice. Physical workload enrollment, full `validate`/coverage and the complete native-device matrix
-remain open.
+| Execution path                        | Design budget                                                                                                                                                                                                                                                                                                                                 |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Portable Forward on WebGL2 and WebGPU | Shared materials, geometry, skinning, instancing, atlas shadows and raster post-processing. Validate renderable/filterable formats and attachment limits for each effect. Use this path for coarse world proxies, baked lighting and the portable reference image.                                                                            |
+| WebGPU Clustered Forward+             | Compute builds visibility and light lists in storage buffers. Submit a bounded set of indirect draws with GPU-written arguments. Plan workgroup size, storage binding size/count, texture usages and transient bytes against the device. The current factory accepts one perspective invocation per frame and one single-sample color output. |
+| Optional device features              | Request compression families, timestamps, `shader-f16` or subgroups only in profiles that consume them. The existing timestamp-driven dynamic-resolution mode requires timestamps. A fixed internal scale supplies the reference for devices without that option. Exercise the fail-closed path for an explicitly requested capability.       |
 
-## Delivered slices and remaining boundaries
+Keep one shared renderer → Render Graph → RHI path. Declare dependencies in setup, prepare reusable
+bindings and pipelines, emit commands in execute, and publish resource generations only on valid
+submission. Portable raster uses GLSL ES 3.00 and std140. Storage-aware raster uses the constrained
+readonly std430 contract. Both go through preprocessing, Vulkan GLSL and Naga for WebGPU. Direct
+WGSL compute goes through the validated `ComputeShader` path. Use the existing top-left UV
+boundaries for images and attachments. Explicit WebGPU selection reports an unsupported
+configuration at creation. These proposals fit a single queue, finite bindings and ordinary indirect
+draws. [RHI and shader contracts](./RENDERING_ARCHITECTURE.md) ·
+[Factory requirements](../src/render/pipeline/RenderPipelineCapabilities.ts) ·
+[W3C WebGPU specification](https://www.w3.org/TR/2026/CRD-webgpu-20261116/).
 
-“Implemented” means a bounded source implementation with tests, not a newly verified release or
-performance result. DDGI is prepared for [alpha.9](./VERSIONS.md); publication is pending.
+## Where the previous work landed
 
-| ID   | Status                                      | Current contract                                                                                                                  | Remaining work                                                                                                                                        |
-| ---- | ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| F0   | Implemented                                 | Graph texture subresource views and renderer-owned history.                                                                       | History remains single-sample/mip/layer 2D color; broader validity needs a separate design. RG1 owns schedule and compatible transient-texture reuse. |
-| F1   | Implemented                                 | Capability-gated f16/subgroups, query/timestamp ring and graph diagnostics.                                                       | New optional capabilities only with compiler/backend validation; no invented subgroup-size-control gate.                                              |
-| D0   | Implemented                                 | Reversed-Z, camera-relative coordinates, submission-aware current/previous transforms.                                            | Preserve the common depth, UV and history ABI in all extensions.                                                                                      |
-| MAT0 | Implemented                                 | Definition/Instance, semantic passes, shared GPU PBR records, manifest/warmup and diagnostics.                                    | MAT1 covers cloth/thin-surface/SSS slices; other families and unified schemas remain content-driven.                                                  |
-| G0   | Implemented; evidence pending               | Resident object/material data, Hi-Z culling, bucket LOD, compaction, fixed indirect buckets.                                      | Enroll the existing 110k-object scale fixture on the physical rig.                                                                                    |
-| L0   | Implemented; evidence pending               | Depth-driven 3D clusters, bounded allocator, PBR/shadows/LTC, direct storage for compatible deformed/layered/transparent content. | Unknown families and mixed incompatible transparent queues retain shared Forward boundaries; comparative performance still needs enrollment.          |
-| T0   | Implemented                                 | Motion/reactive, TAA/TAAU, dynamic resolution; separate transparent/transmission/GPU-particle short histories.                    | Broader masks, exposure compensation, thin features and memory/quality tiers.                                                                         |
-| E0   | Implemented                                 | GPU histogram/adaptation/history; parameterized filmic display.                                                                   | Arbitrary authored metering masks and expanded diagnostics.                                                                                           |
-| Q0   | Implemented                                 | Portable GTAO/SSGI and WebGPU Clustered Hi-Z SSR.                                                                                 | Offscreen specular is separate GI work; transparent/offscreen geometry is not screen-trace input.                                                     |
-| S0   | Implemented; evidence pending               | Stable atlas cache, caster cull, budget/cadence/pages; opt-in directional virtual clipmaps, GPU requests/remapping/LRU.           | Physical stress evidence, wider caster and local-light coverage.                                                                                      |
-| V0   | Implemented slice                           | Froxels, shared directional/spot/point atlas shadows, height/local fog, atmosphere/clouds.                                        | Transparent volumetric history and enrolled physical performance.                                                                                     |
-| A0   | Texture slice implemented; evidence pending | Optional addon: KTX2/Basis workers, bounded leases/mip residency and fenced uploads.                                              | Physical workload budgets; compressed/range pages and broader streaming remain.                                                                       |
-| M0   | Bounded slice implemented; evidence pending | Rigid group LOD pages, bounded residency/material-bucket pulling, resident DDGI ray geometry and directional virtual-shadow LODs. | Hierarchical cluster DAGs, compressed/range pages, wider vertex formats and physical scaling evidence.                                                |
-| GI0  | Implemented slice; evidence pending         | Textured/masked/deformed PBR software BVH, resident meshlet geometry, DDGI probes, decal transport and signed SSGI hybrid.        | Performance baseline; custom deformation, transparent/specular transport and optional SDF representation.                                             |
+Use these identifiers to find earlier decisions and the production paths that implement them.
+[Earlier rendering survey](./archive/MODERN_WEBGPU_RENDERING_ROADMAP.md).
 
-## Dependency and evidence order
+| Previous work                    | Source boundary and evidence                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| F0/F1/D0, RG1                    | Subresource hazards, renderer-owned history, depth conventions, camera-relative transforms, profiling and a four-entry submitted schedule cache exist. Compatible transient textures with disjoint lifetimes can share an allocation. The current history recipe is single-mip, single-layer, single-sample 2D color. [Graph reuse](../test/spec/renderer/RenderGraphReuseIntegration.test.ts) · [History and compute](./COMPUTE_AND_STORAGE.md).            |
+| G0/L0/S0                         | Registered PBR buckets use Hi-Z, compacted visibility, fixed indirect draws and clustered lights. Eligible deformed/layered materials can use Clustered direct draws. The stable atlas covers directional, spot and point lights. The opt-in virtual pages cover directional rigid GPU Scene casters. [Clustered implementation](../src/render/pipeline/ClusteredForwardPlus.ts) · [Virtual shadows](../src/render/pipeline/VirtualShadowMaps.ts).           |
+| A0/M0                            | Texture leases and group meshlet LODs are implemented. DDGI selects the finest complete resident groups independently of the camera. Directional virtual shadows select coherent shadow-texel LODs. Capacity overflow retains whole-object geometry, and missing virtual pages retain stable CSM. [Meshlet contract](./MESHLET_GEOMETRY.md) · [Combined geometry test](../test/spec/renderer/MeshletGlobalIllumination.test.ts).                             |
+| T0/E0/Q0/V0/GI0                  | TAA/TAAU, GPU exposure, GTAO, SSR, SSGI, froxels, atmosphere and clouds have working paths. DDGI traces a CPU-built triangle BVH in WebGPU compute and composes with SSGI as a signed diffuse correction. Atlas-shadowed volumetrics include offscreen casters. [Ray scene](../src/render/gi/RayTracingScene.ts) · [Volumetric lighting](../src/render/postprocessing/VolumetricLighting.ts) · [Weather fixture](../test/ui/stormfront-observatory.spec.ts). |
+| MAT0/MAT1, REFL0, DECAL0, TRANS0 | Definition/Instance, semantic passes, variant warmup, cloth/thin/SSS, static and budgeted dynamic probes, projected decals and weighted OIT have bounded paths. Compact indirect records support a narrower material subset. Transmitting glass keeps its sorted path. [Materials](./MATERIAL_SYSTEM.md) · [Local reflections](./LOCAL_REFLECTIONS.md) · [Decals](./PBR_DECALS.md) · [Transparency](./TRANSPARENCY.md).                                      |
+| DEFORM0                          | Raster skin/morph and ray-scene deformation exist. The opt-in Player pennant compares direct vertex evaluation against a reusable WebGPU compute stream for depth and shading. Production imported-mesh and shadow-atlas integration remain open. [Ray-scene pose extraction](../src/render/gi/scene/SceneDeformation.ts) · [Skinned mesh](../src/core/SkinnedMesh.ts).                                                                                      |
 
-```mermaid
-flowchart LR
-  CORE["Implemented: Graph / RHI / Material / GPU Scene"] --> PERF["Pending: enrolled performance evidence"]
-  CORE --> A["A0 texture / independent geometry pages"]
-  A --> M["Implemented slice: M0 group LOD / geometry pages"]
-  S["Implemented: S0 directional virtual pages"] --> SP["Pending: shadow stress evidence"]
-  GI["Implemented: GI0 DDGI + SSGI hybrid"] --> GP["Pending: GI baseline review"]
-  SP --> SX["Extension: caster / local-light coverage"]
-  GP --> GX["Extension: material / geometry / specular GI"]
-  A -. scaling .-> GX
-```
+## CPU recording and visibility
 
-The initial DDGI and directional virtual-shadow slices do not depend on the remaining A0/M0 scaling
-extensions. Streaming becomes a scaling dependency for larger scene representations. Functional
-extensions and performance enrollment must have different status rows so already delivered
-capabilities are not scheduled again.
+In a separate steady-state profile of the November 29 scale scene, 2,919 of 7,400 engine-stack
+samples were inside participant preparation, discovery or recording despite the scene having zero
+addon participants. The shared driver walks the scene for renderer/view preparation. Clustered also
+walks it to find and record GPU participants. These visits take place before schedule compilation.
+[Driver](../src/render/internal/SharedRendererDriver.ts) ·
+[Clustered recorder](../src/render/pipeline/ClusteredForwardPlus.ts) ·
+[Candidate and profile](./validation/RENDERING_2026-11-29.md#gpu-scene-scale-candidate-2026-11-29).
 
-## A0: resource streaming
+The implemented fast path uses the existing object collection to prove a fully visited, registered
+GPU Scene view has no addon participants. Paths with hidden descendants, fallback draws, shadow
+culling or mutable hooks retain live discovery. An unaudited local comparison used one fresh
+Chromium process per revision, 64 warmup frames and 120 measured frames. CPU record P50/P95 changed
+from 101.81/110.84 to 70.83/74.02 ms. Graph recording changed from 85.80/94.10 to 62.47/65.40 ms.
+Both had the same pixel hash, 110,000 visible objects, two indirect draws and 2,079,864 staged
+bytes. Concurrent workloads and single-round sampling limit interpretation. The remaining recording
+work and the shadowed reference level need separate measurements.
+[Implementation and regressions](../test/spec/renderer/ScenePreparationRegressions.test.ts).
 
-The initial texture slice is implemented in `@hilo/addon-assets`; see
-[its contract](./ASSET_STREAMING.md). Whole-file fetch with mip-suffix replacement is explicit.
-Independent geometry page streaming now has a bounded source implementation; physical-device
-performance enrollment remains open; the list below describes the complete A0 work package.
+Compare CPU record P50/P95, traversal counts, staged bytes, draw/dispatch counts and pixels across
+clean commits. Use the same workload and rig. Repeat on the SRP material-switch and culled-list
+controls and a real addon scene. A gain within round variation or a change in visible output ends
+the experiment. [GPU Scene collector](../scripts/performance/collect-gpu-scene-scale.ts) ·
+[SRP protocol](../benchmarks/srp/README.md) ·
+[Addon contract](../src/render/pipeline/RenderNodeExtension.ts).
 
-Inputs: versioned compressed assets, device format capabilities, visibility/LOD demand and explicit
-memory/upload/in-flight budgets. Outputs: cancelable requests and observable mip/geometry residency
-using the shared resource owner and recovery recipes.
+## Streamed geometry and world visibility
 
-1. Introduce KTX2/Basis with capability-driven transcoding and worker decode; retain KTX1 behavior.
-2. Define stable asset identity, cancellation, priority, bounded queues and mip residency.
-3. Bound decode/upload work and memory independently; diagnostics must explain evictions and stalls.
-4. Rebuild residency after device loss without replacing public resource identity.
-5. Add geometry pages/meshopt only after texture residency and budgets are demonstrated.
+1. **Cook transport separately from GPU layout.** Extend the existing cooker with versioned,
+   compressed, independently decodable chunks, checksums and a complete coarse mesh per cell. Keep
+   v1 assets readable. For range-capable hosting validate offsets, lengths and partial HTTP
+   responses. A static host that serves whole files can use bounded standalone chunks. For KTX2,
+   account for the header, level index and shared Basis data needed to decode a mip. Compare both
+   delivery modes under the same cold cache, bandwidth and latency.
+   [Meshlet format](../src/geometry/meshlet/MeshletAsset.ts) ·
+   [KTX2 reader](../addon-assets/src/KTX2.ts).
+2. **Drive demand from views and gameplay.** Combine camera distance, projected error and player
+   prefetch with hysteresis. Retain CPU leases for collision and gameplay independently of detail.
+   Keep GPU selection and draw counts on the device. Any later GPU feedback for streaming must be
+   delayed, bounded and safe to drop. Admit CPU decode scratch, old and incoming pages, upload work
+   and retired allocations under their respective budgets. Keep the last complete representation
+   visible until the replacement submission commits.
+   [Page management](../addon-assets/src/GeometryPageManager.ts) ·
+   [Renderer arena](../src/render/pipeline/internal/MeshletRuntime.ts).
+3. **Make the cost of refinement visible.** Replay STRATA coarse → refined → coarse, then the
+   playable courtyard with camera cuts, cell reload, skinned actors and fallback content. Record
+   first coarse draw, time to desired detail, HTTP bytes, peak CPU copies, GPU reserved/occupied
+   bytes, upload P95 and projected error. A previous STRATA transition copied 137,458,752 CPU bytes
+   for ray geometry and reserved 36 MiB for virtual-shadow visibility. Measure the contribution of
+   each before adding finer geometry levels.
+   [Pressure observations](../benchmarks/srp/README.md#strata-pressure-observations) ·
+   [Streaming fixture](../test/ui/meshlet-streaming.spec.ts).
 
-Acceptance needs low-bandwidth cold start, camera teleport, cancellation, memory pressure and
-recovery with actual assets. A format loader alone is not a completed streaming subsystem.
+## Lighting, shadows and reflections
 
-## M0: meshlet and cluster geometry
+**Portable lighting.** The PBR evaluator already samples lightmaps, and materials can consume local
+reflection probes. First cook static irradiance and a small occlusion-aware probe grid for moving
+objects in one cell. Stream a lower-resolution border with its neighbor and document the blend with
+dynamic direct light. Compare a moving diffuse reference object, a metal object and a door opening
+at the cell boundary. Measure light leaks, transition discontinuity, bake/download size and bytes
+per lit pixel on both backends. [PBR evaluator](../src/shader/chunk/pbr_main.frag) ·
+[Probe fixtures](../test/spec/renderer/ReflectionProbes.test.ts).
 
-**Bounded implementation (2026-10-28).** [Meshlet geometry](./MESHLET_GEOMETRY.md) defines an
-uncompressed versioned page format, real offline boundary-locked simplification, independent group
-LODs, CPU page demand/leases, renderer-local bounded residency and GPU cluster culling/compaction.
-Fixed material draws pull vertices through the shared PBR shader path. Missing page sets and visible
-capacity overflow retain complete ordinary geometry. Physical-performance enrollment, compressed
-transport and an arbitrary hierarchical cluster DAG remain open.
+**WebGPU lighting.** Today's DDGI uses a fixed probe volume, bounded ray updates and a software BVH
+that includes supported skin/morph, textured masks and decals. Start by measuring BVH build,
+refit/rebuild decisions, probe age and convergence after a light or occluder moves. Prototype a
+scrolling or cell-local field that reuses valid probes and prioritizes dirty regions at a fixed ray
+budget. Preserve the signed SSGI correction and the SSR replacement of the precise specular
+baseline. Check an emissive source leaving the screen, a mirror at a probe boundary and a camera
+teleport. Charge ray-scene CPU copies, GPU storage and convergence frames to the comparison.
+[DDGI contract](./DYNAMIC_GLOBAL_ILLUMINATION.md) · [SSR](./SCREEN_SPACE_REFLECTIONS.md) ·
+[Atelier protocol](../benchmarks/ddgi/README.md).
 
-The current combination uses finest resident complete groups for camera-independent DDGI geometry,
-with full fallback if any group is missing. Its independent 96-byte-per-triangle CPU snapshots obey
-the global DDGI triangle budget. Directional virtual shadows choose complete group LODs in shadow
-texels, consistently across every physical page in a clipmap, and own bounded per-page visibility
-buffers. Both paths retain submission/discard/device-recovery behavior; stable CSM remains the
-fallback for missing or deferred virtual atlas pages. See the
-[meshlet contract](./MESHLET_GEOMETRY.md) for the additional fixed allocation formulas and separate
-evidence boundary.
+**Lights and shadow updates.** First stress the stable atlas and directional virtual pages with
+moving casters, several local lights and fog in the same scene. Track deferred updates, oldest
+shadow age, physical pages, shadow visibility bytes and lights per cluster. Use the existing stable
+point/spot maps as the reference. The scheduler already considers age, light type, cascade and tile
+area. Test whether weighting local updates by visible receiver coverage reduces stale shadows at the
+same update budget, while preserving service for deferred casters. Evaluate local virtual pages or
+deformed virtual casters if that experiment reaches its limit. Include a moving offscreen caster, a
+light crossing the view, pressure overflow and recovery. The new path must preserve coherent
+shadowing of surfaces and froxels for its declared light types.
+[Shadow scheduler](../src/render/renderer/ShadowAtlasUpdateScheduler.ts) ·
+[Pressure fixture](../test/ui/shadow-residency-sanctum.spec.ts) ·
+[Froxel shadows](./VOLUMETRIC_LIGHTING.md).
 
-Inputs: static rigid geometry, offline cluster bounds/error data, A0 residency and shared material
-handles. Outputs: GPU-visible cluster ranges and fixed bounded indirect buckets in the existing
-Render Graph/RHI path.
+## Temporal quality and materials
 
-Preserve the offline format/version and cluster frustum/cone/Hi-Z, LOD selection, material-binning
-and page-demand contracts. Prove culling and bandwidth benefits on real content. Do not claim native
-mesh/task shaders, sparse residency, unbounded bindless or Nanite equivalence. Skinned/morphed
-content requires a separate contract, not an unmeasured fallback hidden in the path.
+Record the same input and exposure change across backlit leaves, a wire fence, disocclusion and
+moving glass. Compare native TAA, existing TAAU and a candidate at two fixed internal scales against
+a deterministic supersampled reference. Measure temporal luminance variation on the fence, frames to
+clear a disoccluded edge, persistent and peak bytes per output pixel, and resolve time. The existing
+resolve consumes linear scene color before display exposure. Use a display-only exposure change as a
+control and an actual illumination change to tune history rejection. A future pre-exposed history
+would need an explicit scale conversion. Test finer reactive coverage on foliage. Keep the fixed
+raster grid and matching opaque depth for post-resolve transparent and particle paths. Repeat camera
+cuts, scale changes, discard and device loss.
+[Temporal implementation](../src/render/postprocessing/TemporalAA.ts) ·
+[Motion fixtures](../test/ui/temporal-aa.spec.ts) ·
+[Epic's TSR diagnostics](https://dev.epicgames.com/documentation/en-us/unreal-engine/temporal-super-resolution-in-unreal-engine).
 
-## S0, V0 and GI0 extensions
+For material authoring, start with a reusable recipe for the actual level surfaces and lower it into
+existing definitions, texture slots and semantic passes. Generate its bounded variant list during
+the cook. Measure first-use compilations and cold startup as well as steady-state programs, texture
+bindings and overdraw. Use cloth, a masked leaf, wax, a decal and overlapping glass to exercise
+differences between the compact bucket, Clustered direct and portable paths. Preserve depth, motion,
+attributes and shadow silhouettes when applicable. Broader probe capture visibility, transparent
+volumetric history and arbitrary material layering each require an asset that exposes a visible gap.
+[Material compiler](../src/material/MaterialCompiler.ts) ·
+[MAT1 fixtures](../test/ui/mat1-materials.spec.ts) ·
+[Soft Matter acceptance](./validation/RENDERING_2026-11-29.md#soft-matter-acceptance-2026-10-18).
 
-S0 currently covers rigid GPU Scene directional virtual casters/receivers, including resident
-meshlet groups with coherent shadow-texel LODs. Non-virtual casters, Spot/Point and WebGL2 use the
-shared stable atlas. Missing/deferred virtual pages fall back to stable CSM. Preserve exact
-identity, submission-aware page tables, failure rollback and recovery before expanding coverage.
+## Character deformation
 
-V0 consumes the shared directional CSM, spot and point atlas through declared graph resources,
-including offscreen casters and bounded tile-clamped PCF. Screen-space visibility and cloud shadows
-remain complementary inputs. Transparent-media history and physical workload budgets remain open;
-see [volumetrics](./VOLUMETRIC_LIGHTING.md).
+Lantern Passage has an opt-in six-vertex, two-bone pennant with a morph input. Its compute mode
+reuses current/previous positions, normals and tangents for depth and shading. The comparison covers
+matching pixels, failed submission and device recovery. A light-space depth map and sampled receiver
+also exercise the same compute output in a real shadow pass. General admission into the shared
+production shadow atlas still needs caster identity and vertex-stream integration. On the measured
+route the compute path adds one dispatch per frame with no established throughput gain.
+[Test](../test/spec/renderer/ComputeSkinningComparison.test.ts) ·
+[Physical-device diagnostic](./validation/LANTERN_PASSAGE_2026-12-01.md).
 
-GI0 now evaluates real diffuse/emissive/normal texels, alpha-mask visibility, vertex colors,
-world-space decals, built-in skin/morph poses and finest-resident meshlet geometry, with exact
-UV/channel/encoding and submission contracts documented in [DDGI](./DYNAMIC_GLOBAL_ILLUMINATION.md).
-Explicit per-mesh opt-out keeps smoke outside solid ray transport without disabling strict
-validation of other assets. Custom per-instance/deformation streams remain fail-closed. Local
-reflection-probe fallback is REFL0; broader offscreen specular ray transport and SDF clipmaps remain
-independent GI0 extensions with transport, temporal, update and memory evidence. An SDF baker must
-define thin/two-sided/masked surfaces, format/version, worker/CI artifacts, teleport and recovery.
-Require real consumers before exposing a generic scene representation provider. The progressive
-compute path-tracing example is not a real-time dynamic GI performance result.
+The next DEFORM0 experiment needs several instances of a representative imported animated asset.
+Evaluate poses through the existing mixer. Have a WebGPU compute pass write current and previous
+positions plus normals and tangents for lighting. Declare the stream reads in the depth, motion,
+shadow and color passes that consume them. Key reuse by mesh inputs, pose revision and device
+generation. Bound eviction and account for retained previous poses, including visibility gaps.
+WebGL2 and small WebGPU workloads can select the existing vertex path.
+[Animation mixer](../src/animation/Animation.ts) ·
+[Graph buffer uses](../src/render/graph/RenderGraphResource.ts).
 
-## Planned rendering work packages
+Sweep actor count, vertex count and number of shadow passes. Compare against vertex deformation at
+identical poses, including non-uniform transforms, morph weights, a camera cut and a failed
+submission. Check positions, normals, motion vectors and shadow silhouettes, and measure compute
+time, avoided repeated vertex work and peak bytes. Select the path only in the measured range where
+total frame cost improves. Ray-scene updates and virtual-shadow participation each retain their own
+eligibility rules. [Animation boundaries](./ANIMATION_SYSTEM.md#migration-and-boundaries) ·
+[Epic's animation budgeting](https://dev.epicgames.com/documentation/en-us/unreal-engine/animation-budget-allocator-in-unreal-engine).
 
-| ID      | Priority                   | Status            | Dependencies / reuse                                                                                                           |
-| ------- | -------------------------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| REFL0   | P1                         | Implemented slice | Existing PBR environment sampling, SSR response/baseline composition, graph subresource views and resource recipes.            |
-| DECAL0  | P1                         | Implemented slice | Shared PBR/attribute ABI, eight atlas-backed world projectors, deterministic overlap and temporal rejection.                   |
-| TRANS0  | P1                         | Implemented slice | Explicit composition classes, bounded portable weighted OIT and separate sorted refraction/temporal composition.               |
-| RG1     | P1, measurement-driven     | Implemented slice | F0 graph validation/lifetime model and existing CPU/GPU diagnostics; PERF-SRP evidence must stay independently reviewable.     |
-| MAT1    | P2, content-driven         | Implemented slice | Material Definition/Instance, semantic roles and shared BRDF/texture slots; additional passes only for a selected SSS profile. |
-| DEFORM0 | P2, character-scale-driven | Not started       | Compute/storage/vertex graph accesses, shared skin/morph inputs and D0 current/previous transform contracts.                   |
+## Research decisions
 
-All slices use the shared renderer -> Render Graph -> portable RHI path. Portable raster keeps one
-GLSL source and the existing Naga lowering; compute acceleration is capability-gated WebGPU. An
-unsupported requested feature fails at creation/validation rather than silently changing quality.
-Unenabled features must not allocate intermediate targets, histories or frame work.
+| Question                                            | Smallest experiment and promotion criterion                                                                                                                                                                                                                                                                                                                      |
+| --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Are group LOD pages too coarse?                     | Compare a boundary-preserving hierarchical cluster cut against v1 groups and world HLODs on one cliff or dense canopy. Require less transfer or fewer processed triangles at matched projected error, within page, draw and memory limits. [Nanite hierarchy reference](https://dev.epicgames.com/documentation/en-us/unreal-engine/nanite-technical-details).   |
+| Does opaque material shading dominate bandwidth?    | Trial a visibility buffer for one opaque meshlet bucket. Store triangle/instance identity, reconstruct attributes and texture gradients, and compare total pass time and attachment traffic with the existing forward path. Include material boundaries and an overdraw-heavy view. Keep it experimental unless the full frame gains at equal image quality.     |
+| Does a material working set need virtual texturing? | Compare a bounded software tile atlas and delayed feedback against ordinary KTX2 mip leases on a measured oversized texture set. Require reduced peak bytes at matched detail with stable latency through a teleport.                                                                                                                                            |
+| Do many shadowed lights exhaust the frame?          | After measuring the deterministic clustered list plus cached shadows, trial importance sampling with a fixed sample count and atlas visibility. Judge temporal noise, ghosting, fog agreement and total denoising cost at matched lighting. [Epic's MegaLights design](https://dev.epicgames.com/documentation/en-us/unreal-engine/megalights-in-unreal-engine). |
+| Does offscreen specular need more geometry?         | Compare a bounded software-BVH ray budget on selected rough surfaces against SSR plus local probes. Count memory, animated update cost and recovery time. Promote only if a moving offscreen reflector improves visibly within the target budget.                                                                                                                |
 
-### REFL0: local reflection probes
+Hardware ray tracing, native mesh/task shaders, sparse residency, unbounded bindless, indirect-count
+draws and independent async-compute queues sit outside the current engine capability contract. A
+future device feature needs an actual browser capability, compiler/RHI coverage and a workload that
+earns a new public contract.
+[Compute and storage boundary](./COMPUTE_AND_STORAGE.md#supported-workflows-and-limits).
 
-**Implemented boundary.** Static cubemaps, box correction, at most two probes per material, SSR
-baseline integration and budgeted atomic dynamic capture are implemented on both backends. See the
-[current contract](./LOCAL_REFLECTIONS.md) for visibility, direct-Clustered, temporal and memory
-boundaries. Dedicated physical-device performance enrollment remains pending. The acceptance
-criteria below describe the feature; broader capture visibility and automatic scene updates are
-future extensions.
-
-**Scope.** Add bounded local reflection volumes with authored/static cubemaps, parallax correction,
-roughness-prefiltered mip levels and deterministic probe selection/blending. Reuse the environment
-specular baseline consumed by SSR so a hit replaces the matching fallback contribution instead of
-adding its energy twice. Start with static probes, then add graph-recorded dynamic captures with
-face/filter/update budgets. This is distinct from the diffuse DDGI probe field.
-
-**Lifecycle.** Publish a dynamic capture only after all required faces and filtering work complete
-successfully; a failed or partial capture must not replace the last committed result. Define atlas
-or array capacity, probe ownership, eviction, recovery and capture visibility/recursion policy. Do
-not assume unlimited bindless textures or broaden the current history recipe implicitly.
-
-**Acceptance.** Use connected rooms, a reflective object moving between volumes, offscreen
-reflectors and roughness sweeps. Verify blend continuity, correct parallax, SSR hit/miss
-transitions, capture rollback and recovery, plus bounded capture time and resident memory.
-
-### DECAL0: PBR decals
-
-**Implemented boundary.** [PBR decals](./PBR_DECALS.md) use the shared material surface evaluator
-for Forward and native Clustered direct draws. The fixed compact indirect material schema does not
-contain projector data. Attached skinned projection, transparent receivers, automatic scene-wide
-projector assignment and finer spatial history remain separate extensions.
-
-**Scope.** Project atlas-backed decals onto opaque receivers with explicit layer, projection-volume,
-angle and distance filters. The first slice changes base color, normal and roughness, with stable
-overlap ordering. Transparent receivers and attached skinned decals need separate contracts.
-
-**Integration.** Apply decal surface changes consistently to PBR lighting and the attributes read by
-GTAO/SSR. Define the required producer/pass order without converting the renderer into a second
-deferred stack. Moving/changing projectors and receivers must trigger the appropriate temporal
-rejection; they cannot leave persistent trails merely because object transforms stayed unchanged.
-
-**Acceptance.** Cover intersecting projectors, thin geometry, grazing views, receiver masks and
-camera/object motion. Prove attribute/color agreement and bounded draw/atlas/overdraw cost on the
-declared backend profile, with actual shader translation and pixel evidence.
-
-### TRANS0: transparency quality
-
-**Implemented boundary.** [Transparency](./TRANSPARENCY.md) provides explicit composition classes
-and opt-in weighted HDR accumulation/revealage on both backends, including native Clustered PBR.
-Compatible instanced Basic/PBR quads are supported; custom GPU particle shaders need their own
-semantic pass integration. Exact layered glass and automatic interleaving with sorted transparency
-are not claimed by this approximation.
-
-**Scope.** Classify sorted alpha, additive, transmitting and suitable approximate-OIT content, and
-expose ordering/overdraw costs. An opt-in weighted-blended OIT slice can target smoke and compatible
-particle effects. Its approximation limits must be explicit; it does not provide exact layered
-glass, refraction or colored transmission. Keep glass on a separately specified sorted
-depth/thickness/refraction path until a better bounded contract is validated.
-
-**Integration.** Preserve global ordering where required and use the existing HDR and fixed-grid
-post-TAA composition boundaries. Material/particle definitions declare eligibility; do not silently
-switch an incompatible material to OIT. Validate blend/attachment capabilities before runtime
-creation and bound accumulation targets, passes and bandwidth.
-
-**Acceptance.** Compare intersecting layers, dense smoke, particles mixed with transparent meshes,
-high-opacity surfaces and camera motion. Include a sorted/reference result, documented approximation
-error, no double composition and correct resize/recovery/history rejection.
-
-### RG1: graph compilation and transient memory
-
-**Implemented slice, 2026-11-09.** Exact structural matching reuses successfully submitted schedules
-in a bounded four-entry cache. Current-frame callbacks/imports/parameters are rebound. Compatible
-transient textures with disjoint lifetimes share physical allocations; buffers, imports,
-extracted/history and in-flight ownership keep their existing boundaries. Timelines expose estimated
-logical, peak-live and physical bytes. The independent [SRP protocol](../benchmarks/srp/README.md)
-measures default, HDR post-process and custom workloads; physical baseline enrollment remains
-pending.
-
-**Scope.** Measure graph compile/record time and peak transient allocations first. Reuse validated
-execution schedules only while their topology and relevant descriptors remain compatible. Reuse
-compatible physical textures for logical transient resources with disjoint lifetimes; this is not a
-promise of native heap aliasing or sparse residency.
-
-**Invalidation.** Pass/access changes, extents, formats, sample counts and device generation must
-invalidate the relevant cached plan. Leased public contexts, frame parameters and submission
-transactions remain frame-local. Imported, persistent/history and in-flight resources cannot be
-recycled as though they were disposable transients. Validation still completes before the RHI frame.
-
-**Acceptance.** Compare identical multi-effect workloads with and without reuse, recording CPU
-compile/record cost and peak allocated bytes. Exercise topology churn, resize, multi-camera,
-discarded frames and device recovery. Reject overlapping lifetimes and preserve deterministic
-resource ownership; claim savings only from the reviewed comparison.
-
-### MAT1: cloth, thin surfaces and subsurface scattering
-
-**Implemented boundary (2026-10-18).** [MAT1 surfaces](./MAT1_SURFACES.md) provides shared Charlie
-sheen, thin diffuse transmission with checked glTF mapping, and portable separable RGB profile
-diffusion. SSS preserves specular/emission and aligns the DDGI/SSGI hybrid baseline with its
-filtered diffuse contribution. It supports canonical skin/morph, alpha masks, GTAO and TAAU through
-Forward and Clustered direct draws. Full-output viewport, opaque/masked material, world-unit radius
-and explicit pixel/sample budgets define this slice; unsupported combinations fail before
-submission. New material families, volumetric diffuse-ray transport and broader SSS profiles remain
-separate extensions. Source completion does not assert a published package or enrolled performance.
-
-**Scope.** Deliver sheen/cloth and thin-surface diffuse transmission as small shared material
-slices, then evaluate profile-based skin/wax subsurface scattering separately. Define parameter
-units, thickness, energy conservation and supported glTF mappings. Retain one Definition/Instance
-and semantic-pass system; a material does not own graph pass ordering.
-
-**Integration.** Share surface/BRDF code across portable and compatible clustered consumers. Define
-how each family contributes to depth, shadow, motion, material attributes, reflection response and
-GI, including explicit unsupported combinations. SSS intermediates and profile resources are opt-in.
-
-**Acceptance.** Use cloth at grazing angles, backlit leaves/thin sheets and controlled skin/wax
-thickness fixtures. Check direct/IBL response, mixed-material edges, animation/history stability,
-shader parity and memory/quality budgets. This work item narrows Material-extension; it does not
-reopen already delivered MAT0 work.
-
-### DEFORM0: reusable GPU deformation
-
-**Scope.** Add an opt-in WebGPU compute skin/morph path that writes reusable position/normal/tangent
-streams for shared depth, shadow, motion and color draws. Existing palette/upload caches are
-prerequisites, not evidence that deformed vertex output is already shared between these passes.
-Begin with a declared skeletal/morph subset and representative animated-character workloads.
-
-**Lifecycle.** Preserve current/previous pose validity, visibility gaps, bounds, multi-camera reuse
-and shadow participation. Commit output generations only after submission; failures and device loss
-rebuild the required state. Define cache identity, eviction and memory budgets. A reused vertex
-buffer alone does not make deformed geometry eligible for DDGI or virtual shadow casters.
-
-**Acceptance.** Compare output against the existing vertex deformation path, including non-uniform
-transforms, morph weights, motion vectors, multiple shadows/cameras and recovery. Measure compute,
-extra vertex bandwidth and resident memory as well as saved repeated deformation work. Enable the
-profile only where the complete workload demonstrates a benefit.
-
-## Recommended rendering sequence
-
-The GI0/V0/DECAL0/TRANS0 appearance sequence now has bounded source implementations. Prioritize
-their combined regression and physical workload evidence before enlarging supported content. REFL0
-retains separately tracked visibility, temporal and performance extensions. RG1 proceeds from
-measured CPU or transient-memory pressure; DEFORM0 is driven by actual character content. MAT1
-extensions build on the implemented material/diffusion contract and its measured content needs.
-A0/M0 continues with measured scaling and the explicitly remaining streaming/geometry extensions.
-Existing physical-GPU performance gates remain mandatory evidence for their respective workloads;
-these planned additions do not mark them complete.
-
-## Evidence gates
-
-| Gate             | Existing fixture or protocol                                          | What remains                                                                                                                     |
-| ---------------- | --------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| G0/L0 scale      | [scale browser test](../test/ui/clustered-forward-plus-scale.spec.ts) | Review [physical captures](./ENGINEERING.md#gpu-scene-scale-measurements), repeatability and budgets before baseline enrollment. |
-| S0 pressure      | [shadow residency test](../test/ui/shadow-residency-sanctum.spec.ts)  | Fast camera/caster pressure and page overflow on enrolled physical hardware.                                                     |
-| GI0              | [DDGI candidate protocol](../benchmarks/ddgi/README.md)               | Isolated committed-source capture and independent baseline/budget review.                                                        |
-| General renderer | [immutable RHI protocol](../benchmarks/rhi/README.md)                 | Preserve existing baselines; new workloads need their own accepted generation.                                                   |
-
-Software-GPU/browser correctness, local smoke and physical-GPU cross-commit performance are
-distinct. Never relabel one as another or restore a retired renderer for same-commit A/B
-comparisons. Functional changes still require contract tests, real shader/backend execution,
-pixel/lifecycle coverage and the [engineering checks](./ENGINEERING.md).
-
-## Related current contracts
-
-- [Material system](./MATERIAL_SYSTEM.md), [SRP](./SCRIPTABLE_RENDER_PIPELINE.md),
-  [compute/storage](./COMPUTE_AND_STORAGE.md).
-- [Temporal rendering](./TEMPORAL_RENDERING.md),
-  [PBR/post-processing](./PBR_AND_POST_PROCESSING.md).
-- [GTAO](./GROUND_TRUTH_AMBIENT_OCCLUSION.md), [SSR](./SCREEN_SPACE_REFLECTIONS.md),
-  [SSGI](./SCREEN_SPACE_GLOBAL_ILLUMINATION.md).
-- [Weather](./PHYSICAL_ATMOSPHERE_AND_WEATHER.md), [DDGI](./DYNAMIC_GLOBAL_ILLUMINATION.md).
+For each promoted raster change, exercise WebGL2 compile/link where supported, Naga translation and
+real WebGPU pipeline creation and pixels. Compare the disabled configuration's passes and
+allocations with its original trace. For WebGPU-only work, exercise rejected capabilities,
+discard/retry and device recovery. Preserve separate software-GPU correctness, physical-device
+execution and enrolled cross-commit performance records. [Engineering checks](./ENGINEERING.md) ·
+[Open evidence gates](./ROADMAP.md#performance-and-release-evidence).
