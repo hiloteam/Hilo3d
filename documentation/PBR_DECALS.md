@@ -95,5 +95,7 @@ are outside this world-space opaque-surface contract.
 
 `test/spec/renderer/PBRDecals.test.ts` covers validation, atomic edits, std140 size and stable dirty
 revisions; asymmetric atlas rows on both backends; layer, distance and projection movement; overlap
-order; normal/roughness agreement in material attributes; and native Clustered direct rendering.
-Executed checks and remaining evidence gates are tracked in the main [roadmap](./ROADMAP.md).
+order; normal/roughness agreement in material attributes; and native Clustered direct rendering. The
+October record lists the executed checks. The engine roadmap tracks the remaining evidence.
+[Rendering acceptance](./validation/RENDERING_2026-11-29.md#rendering-acceptance-2026-10-13) ·
+[Open gates](./ROADMAP.md#performance-and-release-evidence).

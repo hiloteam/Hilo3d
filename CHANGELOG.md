@@ -2,6 +2,9 @@
 
 ### Rendering
 
+- Reuse empty addon-participant discovery during Clustered recording for fully visited GPU Scene
+  views, preserving live view and hook behavior for mixed content.
+
 - Preserve GPU-authored storage bytes between disjoint CPU patches and retain those patches across a
   discarded submission. Wireframe draws use derived line indices for shared geometry.
 - Include complete stencil and blend state in built-in material definitions. Share raster shaders
@@ -16,6 +19,15 @@
   rendering lane, retaining shared CPU/WebGL2 coverage and all pixel, recovery and discard checks.
 
 ### Features
+
+- Update spatial audio listener position and orientation using the vector setters on browsers that
+  expose that Web Audio interface.
+- Export content-addressed Studio scenes with bounded neighbor prefetch. Support fixed-step
+  character movement, scene travel, remappable gameplay actions and opt-in local pose checkpoints.
+  Lantern Passage is an editable two-scene game available from the Studio project browser.
+- Author point and spot lights with local shadows and compare the same Player scene with Forward,
+  TAA or TAA plus screen-space indirect lighting. Compare vertex and compute deformation on the
+  courier pennant with opt-in WebGPU rendering.
 
 - Reuse submitted Render Graph schedules after exact structural validation and share compatible
   transient textures with disjoint pass lifetimes on both backends. Keep callbacks, imports and

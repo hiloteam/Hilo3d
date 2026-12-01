@@ -170,6 +170,7 @@ a duplicate batch before each capture. Resize coverage additionally renders 480�
 Forward and Clustered cases also resize to 1920×1080, check rendered color coverage and continued
 submission, and reject fallback adapters.
 
-Executed checks and remaining hardware/release evidence belong in the [roadmap](./ROADMAP.md). The
-existence of these tests is not a claim that a command ran or that an enrolled performance baseline
-exists.
+The October record lists the executed MAT1 checks. The engine roadmap tracks the remaining hardware
+and release evidence.
+[MAT1 acceptance](./validation/RENDERING_2026-11-29.md#mat1-acceptance-2026-10-18) ·
+[Open gates](./ROADMAP.md#performance-and-release-evidence).
