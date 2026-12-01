@@ -545,14 +545,40 @@ for (const backend of ['webgl2', 'webgpu'] as const) {
                 await page.getByLabel('Scene camera').selectOption('camera');
                 await page.getByRole('button', { name: 'Play scene', exact: true }).click();
                 await expect(page.locator('#app')).toHaveAttribute('data-play-state', 'playing');
+                await page.getByRole('button', { name: 'Pause scene', exact: true }).click();
+                await expect(page.locator('#app')).toHaveAttribute('data-play-state', 'paused');
+                await page.locator('#viewport canvas').click();
                 await page.keyboard.down('ArrowRight');
                 await page.keyboard.down('Space');
-                await expect
-                    .poll(async () => parseFloat(await page.locator('#play-time').innerText()))
-                    .toBeGreaterThan(2.2);
+                // Drive the real fixed-step command and wait for each completed simulation tick.
+                // The preview and its worker, physics world and render loop keep their normal clocks.
+                const routeSeconds = 2.2;
+                await page.locator('#step-play').evaluate(async (button, seconds) => {
+                    if (!(button instanceof HTMLButtonElement))
+                        throw new Error('Missing Step control');
+                    const clock = document.querySelector('#play-time');
+                    if (!clock) throw new Error('Missing Studio playback clock');
+                    const ticks = Math.floor(seconds * 60) + 1;
+                    for (let tick = 0; tick < ticks; tick++) {
+                        const previous = clock.textContent;
+                        await new Promise<void>(done => {
+                            const committed = new MutationObserver(() => {
+                                if (clock.textContent === previous) return;
+                                committed.disconnect();
+                                done();
+                            });
+                            committed.observe(clock, { childList: true });
+                            button.click();
+                        });
+                    }
+                }, routeSeconds);
+                expect(parseFloat(await page.locator('#play-time').innerText())).toBeGreaterThan(
+                    routeSeconds
+                );
                 await page.keyboard.up('Space');
                 await page.keyboard.up('ArrowRight');
                 await page.keyboard.down('e');
+                await page.getByRole('button', { name: 'Step one frame', exact: true }).click();
                 await expect(page.locator('.view-subtitle')).toHaveText('Lantern Courtyard');
                 await page.keyboard.up('e');
                 await page.getByRole('button', { name: 'Stop play mode', exact: true }).click();
