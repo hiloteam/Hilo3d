@@ -35,6 +35,65 @@ interface Group {
     lastTime: number;
 }
 
+// Web Audio implementations expose either scheduled axes or immediate vector setters.
+type ListenerPosition =
+    | Pick<AudioListener, 'positionX' | 'positionY' | 'positionZ'>
+    | {
+          setPosition(x: number, y: number, z: number): void;
+      };
+type ListenerOrientation =
+    | Pick<AudioListener, 'forwardX' | 'forwardY' | 'forwardZ' | 'upX' | 'upY' | 'upZ'>
+    | {
+          setOrientation(
+              x: number,
+              y: number,
+              z: number,
+              upX: number,
+              upY: number,
+              upZ: number
+          ): void;
+      };
+function applyListenerPose(
+    target: ListenerPosition & ListenerOrientation,
+    next: AudioPose,
+    old: AudioPose,
+    now: number
+): void {
+    // Firefox exposes immediate vector setters on AudioListener; its PannerNode still has AudioParams.
+    if ('positionX' in target) {
+        if (next.x !== old.x) target.positionX.setValueAtTime(next.x, now);
+        if (next.y !== old.y) target.positionY.setValueAtTime(next.y, now);
+        if (next.z !== old.z) target.positionZ.setValueAtTime(next.z, now);
+    } else if (next.x !== old.x || next.y !== old.y || next.z !== old.z) {
+        target.setPosition(next.x, next.y, next.z);
+    }
+    if ('forwardX' in target) {
+        if (next.forwardX !== old.forwardX) target.forwardX.setValueAtTime(next.forwardX, now);
+        if (next.forwardY !== old.forwardY) target.forwardY.setValueAtTime(next.forwardY, now);
+        if (next.forwardZ !== old.forwardZ) target.forwardZ.setValueAtTime(next.forwardZ, now);
+        if (next.upX !== old.upX) target.upX.setValueAtTime(next.upX, now);
+        if (next.upY !== old.upY) target.upY.setValueAtTime(next.upY, now);
+        if (next.upZ !== old.upZ) target.upZ.setValueAtTime(next.upZ, now);
+    } else if (
+        next.forwardX !== old.forwardX ||
+        next.forwardY !== old.forwardY ||
+        next.forwardZ !== old.forwardZ ||
+        next.upX !== old.upX ||
+        next.upY !== old.upY ||
+        next.upZ !== old.upZ
+    ) {
+        target.setOrientation(
+            next.forwardX,
+            next.forwardY,
+            next.forwardZ,
+            next.upX,
+            next.upY,
+            next.upZ
+        );
+    }
+    Object.assign(old, next);
+}
+
 const contexts = new WeakSet<BaseAudioContext>();
 
 function better(a: AudioVoice, b: AudioVoice): boolean {
@@ -555,19 +614,7 @@ export class AudioEngine {
             this.listenerTransform.readAudioPose(this.listener);
             validatePose(this.listener);
         }
-        const next = this.listener;
-        const old = this.appliedListener;
-        const target = this.context.listener;
-        if (next.x !== old.x) target.positionX.setValueAtTime(next.x, now);
-        if (next.y !== old.y) target.positionY.setValueAtTime(next.y, now);
-        if (next.z !== old.z) target.positionZ.setValueAtTime(next.z, now);
-        if (next.forwardX !== old.forwardX) target.forwardX.setValueAtTime(next.forwardX, now);
-        if (next.forwardY !== old.forwardY) target.forwardY.setValueAtTime(next.forwardY, now);
-        if (next.forwardZ !== old.forwardZ) target.forwardZ.setValueAtTime(next.forwardZ, now);
-        if (next.upX !== old.upX) target.upX.setValueAtTime(next.upX, now);
-        if (next.upY !== old.upY) target.upY.setValueAtTime(next.upY, now);
-        if (next.upZ !== old.upZ) target.upZ.setValueAtTime(next.upZ, now);
-        Object.assign(old, next);
+        applyListenerPose(this.context.listener, this.listener, this.appliedListener, now);
     }
 
     private measure(data: VoiceData, now: number): void {

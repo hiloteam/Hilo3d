@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import { type AudioEngine, HiloAudioTransform, type AudioPose } from '@hilo/addon-audio';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { AudioEngine, HiloAudioTransform, type AudioPose } from '@hilo/addon-audio';
 import { Node } from 'hilo3d';
 import { fixture, rms } from './helpers';
 
@@ -10,6 +10,29 @@ afterEach(() => {
 });
 
 describe('spatial game audio', () => {
+    it('writes only changed listener vectors on contexts with immediate pose setters', () => {
+        const context = new OfflineAudioContext(2, 4800, 48000);
+        const setPosition = vi.fn();
+        const setOrientation = vi.fn();
+        Object.defineProperty(context, 'listener', { value: { setPosition, setOrientation } });
+        const audio = new AudioEngine({ context });
+        engines.push(audio);
+        audio.update();
+        expect(setPosition).toHaveBeenCalledExactlyOnceWith(0, 0, 0);
+        expect(setOrientation).toHaveBeenCalledExactlyOnceWith(0, 0, -1, 0, 1, 0);
+        audio.update();
+        expect(setPosition).toHaveBeenCalledTimes(1);
+        expect(setOrientation).toHaveBeenCalledTimes(1);
+        audio.setListener({ position: { x: 3, y: 2, z: 1 } });
+        audio.update();
+        expect(setPosition).toHaveBeenLastCalledWith(3, 2, 1);
+        expect(setOrientation).toHaveBeenCalledTimes(1);
+        audio.setListener({ forward: { x: 1, y: 0, z: 0 }, up: { x: 0, y: 0, z: 1 } });
+        audio.update();
+        expect(setPosition).toHaveBeenCalledTimes(2);
+        expect(setOrientation).toHaveBeenLastCalledWith(1, 0, 0, 0, 0, 1);
+    });
+
     it('recovers fully silent occlusion and applies listener orientation to real stereo output', async () => {
         let blocked = true;
         const { context, audio, clip } = fixture(0.3, {
