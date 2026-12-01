@@ -492,6 +492,11 @@ plane 的完整法线长度计算球体半径，不以 projection scale 近似�
 grid/list，不复制材质模型。GPU Scene geometry database 可携带 UV0/UV1 与对应 tangent stream，sampled
 engine `Texture` 通过 graph import 复用 renderer 的上传、恢复与 submission 生命周期。
 
+Clustered 收集对象时也检查节点是否声明了
+`RENDER_NODE_EXTENSION`。如果本次视图覆盖了整棵树、没有候选插件节点，也没有需要额外剔除的直接绘制或阴影，后续阶段就能省去查找 GPU 插件的重复遍历。存在插件、未访问的隐藏子树或 renderer
+list 时仍实时查找，以支持离屏模拟和 `beforeRender`
+中新加入的插件。每次调用都会重新判断，插件的逐视图准备和提交/回滚回调保留原有顺序。
+
 pipeline runtime 的 `frameSubmitted()` / `frameDiscarded()` 是 CPU-side temporal
 state 的事务边界；current/previous object/camera transform 只在 RHI
 submission 已存在后提交，录制或提交前失败则丢弃 staged revision。当前 factory 限定 single-sample
