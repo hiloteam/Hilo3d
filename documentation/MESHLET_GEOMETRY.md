@@ -14,11 +14,13 @@ encode skin, morph, UV1, vertex colors or tangent streams.
 Run the offline cooker from a repository checkout after `npm ci`; the npm runtime package does not
 ship this CLI or the meshoptimizer development dependency.
 `npm run geometry:cook -- input.json output-directory` accepts arrays named `positions`, `normals`,
-`uv0` and `indices`. It writes `manifest.json` and independently fetchable `page-N.bin` files. The
-pinned offline `meshoptimizer` dependency partitions geometry and performs actual attribute-aware
-edge-collapse simplification. Group boundaries remain locked across LODs. Each group has a
-conservative local sphere and complete fine-to-coarse replacement pages with monotonic absolute
-error. Each page contains clusters of at most 64 vertices and 64 triangles.
+`uv0` and `indices`. Optional `cornerNormals` supply one XYZ normal per original triangle corner.
+The finest pages preserve these authored shading seams. Coarse levels simplify the indexed topology
+using the per-vertex normals and UVs. It writes `manifest.json` and independently fetchable
+`page-N.bin` files. The pinned offline `meshoptimizer` dependency partitions geometry and performs
+actual attribute-aware edge-collapse simplification. Group boundaries remain locked across LODs.
+Each group has a conservative local sphere and complete fine-to-coarse replacement pages with
+monotonic absolute error. Each page contains clusters of at most 64 vertices and 64 triangles.
 
 This format uses discrete group LODs. It does not claim an arbitrary hierarchical cluster DAG,
 native mesh/task shaders or Nanite equivalence. Version 1 pages are uncompressed; offline use of

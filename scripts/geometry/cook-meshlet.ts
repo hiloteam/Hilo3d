@@ -22,7 +22,7 @@ async function run(): Promise<void> {
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
         throw new TypeError('input must be a primitive object');
     const object = parsed as Record<string, unknown>;
-    const supportedFields = new Set(['positions', 'normals', 'uv0', 'indices']);
+    const supportedFields = new Set(['positions', 'normals', 'uv0', 'indices', 'cornerNormals']);
     const unsupportedFields = Object.keys(object).filter(field => !supportedFields.has(field));
     if (unsupportedFields.length !== 0) {
         throw new TypeError(
@@ -37,7 +37,10 @@ async function run(): Promise<void> {
         positions: new Float32Array(numbers(object, 'positions')),
         normals: new Float32Array(numbers(object, 'normals')),
         uv0: new Float32Array(numbers(object, 'uv0')),
-        indices: new Uint32Array(indexValues)
+        indices: new Uint32Array(indexValues),
+        ...(object['cornerNormals'] === undefined
+            ? {}
+            : { cornerNormals: new Float32Array(numbers(object, 'cornerNormals')) })
     };
     const asset = await cookMeshletAsset(input);
     const destination = resolve(outputPath);

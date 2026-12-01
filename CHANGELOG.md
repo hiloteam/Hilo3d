@@ -20,6 +20,10 @@
 
 ### Features
 
+- Stream authored world-cell detail by projected error through `@hilo/addon-assets`. Keep coarse
+  proxies visible during loads, bound simultaneous work and declared payload bytes, and recover from
+  stale or failed requests on portable mesh rendering paths.
+
 - Update spatial audio listener position and orientation using the vector setters on browsers that
   expose that Web Audio interface.
 - Export content-addressed Studio scenes with bounded neighbor prefetch. Support fixed-step

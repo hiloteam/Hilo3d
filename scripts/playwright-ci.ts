@@ -12,6 +12,7 @@ export const hostedUISpecFiles = [
     'runtime-parity',
     'mat1-materials',
     'mat1-soft-matter',
+    'tidepost-harbor',
     'physics',
     'visual',
     'editor',

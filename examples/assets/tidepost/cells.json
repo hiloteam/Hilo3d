@@ -1,0 +1,18 @@
+{
+  "westRoof": 1759964,
+  "west": {
+    "center": [-16.0, 4.77109, 2.075],
+    "radius": 13.38926,
+    "detailBytes": 5098212
+  },
+  "beacon": {
+    "center": [-1.8, 9.66023, 2.075],
+    "radius": 15.15412,
+    "detailBytes": 8277284
+  },
+  "east": {
+    "center": [14.15602, 5.1559, 2.075],
+    "radius": 14.71121,
+    "detailBytes": 4366036
+  }
+}

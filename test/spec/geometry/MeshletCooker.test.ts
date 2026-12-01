@@ -166,6 +166,34 @@ describe('Meshlet offline cooking', () => {
         expect(decoded.vertices.length / 8).toBe(4);
     });
 
+    it('preserves authored corner normals at a hard edge without splitting the simplification input', async () => {
+        const input = {
+            positions: new Float32Array([0, 0, 0, 2, 0, 0, 0, 1, 0, 0, 0, 1]),
+            normals: new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0]),
+            uv0: new Float32Array(8),
+            indices: new Uint32Array([2, 0, 1, 3, 1, 0]),
+            cornerNormals: new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1, 0, 0, 1, 0])
+        };
+        const result = await cookMeshletAsset(input);
+        const decoded = page(result, 0);
+        expect(decoded.vertices.length / 8).toBe(6);
+        for (let i = 0; i < decoded.indices.length; i += 3) {
+            const tri = decoded.indices.subarray(i, i + 3);
+            const hasRaisedCorner = tri.some(vertex => decoded.vertices[vertex * 8 + 2] === 1);
+            for (const vertex of tri) {
+                expect(
+                    Array.from(decoded.vertices.subarray(vertex * 8 + 3, vertex * 8 + 6))
+                ).toEqual(hasRaisedCorner ? [0, 1, 0] : [0, 0, 1]);
+            }
+        }
+        await expect(
+            cookMeshletAsset({ ...input, cornerNormals: new Float32Array(1) })
+        ).rejects.toThrow('per source corner');
+        await expect(
+            cookMeshletAsset({ ...input, indices: new Uint32Array([2, 0, 1, 0, 1, 2]) })
+        ).rejects.toThrow('duplicate triangle');
+    });
+
     it('rejects invalid topology, incomplete attributes and unordered LOD targets', async () => {
         await expect(
             cookMeshletAsset({ ...source, indices: new Uint32Array([0, 0, 1]) })

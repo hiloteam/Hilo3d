@@ -66,6 +66,11 @@ the experiment. [GPU Scene collector](../scripts/performance/collect-gpu-scene-s
 
 ## Streamed geometry and world visibility
 
+[Tidepost Harbor](./TIDEPOST_HARBOR.md) now exercises camera-driven cell HLOD on both backends and
+budgeted WebGPU meshlet refinement on one roof. The three cells use complete resident proxies and
+standalone GLBs. Extending this slice to larger worlds, compressed chunks and independent gameplay
+leases remains part of the work below.
+
 1. **Cook transport separately from GPU layout.** Extend the existing cooker with versioned,
    compressed, independently decodable chunks, checksums and a complete coarse mesh per cell. Keep
    v1 assets readable. For range-capable hosting validate offsets, lengths and partial HTTP

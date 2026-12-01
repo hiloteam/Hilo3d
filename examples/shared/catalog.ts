@@ -114,6 +114,13 @@ interface ExampleDefinition {
 
 /** Reviewed metadata for every example; HTML discovery remains the page source of truth. */
 const EXAMPLE_DEFINITIONS: Readonly<Record<string, ExampleDefinition>> = {
+    'tidepost_harbor.html': {
+        title: 'Tidepost Harbor / 潮汐邮港',
+        description:
+            'Orbit a Blender-built harbor and watch complete HLOD proxies give way to detailed waterfront cells as the camera approaches.',
+        category: 'rendering',
+        featured: true
+    },
     'meshlet_strata.html': {
         title: 'STRATA / 风蚀石庭',
         description:

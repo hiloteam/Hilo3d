@@ -29,3 +29,11 @@ export type {
     TextureAssetSource,
     TextureDecodeRequest
 } from './types.js';
+export {
+    fetchWorldCellDetail,
+    WorldCellStreamer,
+    type WorldCellSource,
+    type WorldCellView,
+    type WorldCellStreamerOptions,
+    type WorldCellDiagnostics
+} from './WorldCellStreamer.js';

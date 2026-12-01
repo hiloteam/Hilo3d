@@ -94,6 +94,53 @@ independent whole-page URLs and the Clustered GPU Scene's renderer-local arena; 
 this texture manager's ownership or budgets. See
 [meshlet geometry and streaming](./MESHLET_GEOMETRY.md). Compiled shader warmup is independent.
 
+## Continuous world-cell detail
+
+`WorldCellStreamer` takes authored world-space cell bounds and a complete, independently loadable
+detail asset for each placement. Place every coarse proxy in the scene before starting the streamer.
+Each update estimates the geometric error in pixels using the perspective viewport height, vertical
+field of view and distance to the cell's bounding sphere. Detail enters and leaves at separate
+thresholds. Eligible cells compete by projected error, with a hysteresis margin for incumbents.
+Cells larger than the current detail budget keep their proxy.
+
+The application owns the ordinary mesh instances and calls `update(view)` before rendering. Its
+loader returns a complete detached placement. `fetchWorldCellDetail(cell, signal)` reads exactly the
+declared decoded file size, including on HTTP gzip hosts. An aborted decode may still finish. Its
+slot and byte reservation remain charged until it settles, and a stale result goes directly to
+disposal. Successful results are staged until the next view update, when the application swaps the
+proxy for the ready instance. On demotion it restores the coarse proxy before disposing detail.
+Failures are exposed in diagnostics and retry on explicit request or on a new approach to the cell.
+
+The detail-byte limit covers the sum of declared file sizes across loads, staged replacements and
+resident detail. Coarse meshes, GLB parser scratch, decoded texture/geometry allocations, GPU memory
+and submission-aware retirement have separate owners. Independent placements may share immutable
+resources through the application loader. WebGL2 and WebGPU both render ordinary meshes through the
+shared frontend. Gameplay, collision and save state can remain attached to stable cell or actor
+identities as the visual representation changes.
+[Implementation](../addon-assets/src/WorldCellStreamer.ts) ·
+[Cell lifecycle and transport tests](../test/spec/assets/WorldCellStreamer.test.ts).
+
+### Tidepost Harbor
+
+The three harbor districts each have a complete startup proxy. On the portable path, a detailed
+western district combines the post-office building and a separately fetched, colored pantile roof.
+The optional WebGPU Clustered mode streams that same roof as cooked meshlet groups. A complete
+ordinary roof reconstructed from the coarsest pages stays available as a GPU Scene fallback.
+Installing the roofless building cannot add a second set of tiles.
+
+The [Blender extractor](../examples/models/Tidepost/extract_roof.py) reads the named roof from the
+editable scene, including world placement, corner normals and painted colors. The finest pages match
+the portable detailed GLB in all 25,100 oriented triangles and all 75,300 corner colors quantized to
+sRGB8. Coarser levels share vertex normals. The roof cooks into 60 independent groups and 180 pages.
+Their complete coarse set totals 383,752 decoded file bytes. Approaching the western facade requests
+individual replacement pages from each group's measured simplification error, camera distance, field
+of view and physical viewport height. Up to four page requests share a 4 MiB CPU budget. The
+renderer reserves a 3 MiB geometry arena and admits 64 KiB of incremental page uploads per frame.
+Initial arena creation and recovery have the separate costs described in
+[meshlet geometry](./MESHLET_GEOMETRY.md). Roof-page budgets are independent of the GLB cell
+streamer's declared detail-byte budget. [Tidepost Harbor](../examples/tidepost_harbor.html) ·
+[Roof demand and rendering](../examples/shared/tidepost-roof.ts).
+
 ## Validation and remaining evidence
 
 Unit coverage includes priority, coarse-first promotion, shared lease ownership, stale replies,
