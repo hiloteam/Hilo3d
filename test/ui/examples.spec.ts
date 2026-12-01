@@ -1768,14 +1768,22 @@ test.describe('examples using the generic release gate', () => {
             });
 
             const galleryEntry = examplePath === 'index.html' || examplePath === 'list.html';
-            // The gallery replaces its initial about:blank iframe. Wait for the selected document
-            // and its load acknowledgment. Native draw, submission and pixel checks follow below.
-            const [frameResponse, response] = await Promise.all([
-                galleryEntry
+            const quickStart = examplePath === 'quickStart.html';
+            const [readyResponse, response] = await Promise.all([
+                galleryEntry || quickStart
                     ? page.waitForResponse(candidate => {
                           const url = new URL(candidate.url());
+                          const type = candidate.request().resourceType();
+                          // Quick Start requests the floor image after its environment has loaded.
+                          // Vite also serves the asset URL as a JS module during startup.
+                          if (quickStart)
+                              return (
+                                  type === 'image' &&
+                                  url.pathname === '/examples/image/hilo-showroom-grid-v2.jpg'
+                              );
+                          // The gallery replaces its initial about:blank iframe.
                           return (
-                              candidate.request().resourceType() === 'document' &&
+                              type === 'document' &&
                               url.pathname === '/examples/quickStart.html' &&
                               url.searchParams.get('backend') === backend
                           );
@@ -1783,10 +1791,14 @@ test.describe('examples using the generic release gate', () => {
                     : null,
                 page.goto(exampleRequestUrl(examplePath, backend), { waitUntil: 'load' })
             ]);
-            if (frameResponse) {
-                expect(frameResponse.ok()).toBe(true);
-                expect(await frameResponse.finished()).toBeNull();
-                await expect(page.locator('#frameStatus')).toHaveAttribute('data-state', 'ready');
+            if (readyResponse) {
+                expect(readyResponse.ok()).toBe(true);
+                expect(await readyResponse.finished()).toBeNull();
+                if (galleryEntry)
+                    await expect(page.locator('#frameStatus')).toHaveAttribute(
+                        'data-state',
+                        'ready'
+                    );
             } else {
                 await page.waitForLoadState('networkidle');
             }
