@@ -7,9 +7,19 @@ import {
     defaultPhysicsComponent
 } from '../../../editor/components';
 import { exportPlayerArchive, readDeploymentResponse } from '../../../editor/player-export';
+import {
+    openPlayerDeployment,
+    packPlayerContent,
+    type PlayerDeployment
+} from '../../../editor/player-content';
+import { PlayerSceneStaging } from '../../../editor/player-scene-staging';
 import { createPlayerManifest, validatePlayerManifest } from '../../../editor/player-manifest';
 import { createProject, serializeProject, validateProject } from '../../../editor/project';
-import { createStoredArchive, importProjectArchive } from '../../../editor/project-archive';
+import {
+    createStoredArchive,
+    importProjectArchive,
+    exportProjectArchive
+} from '../../../editor/project-archive';
 import { createDefaultScene, type SceneNode } from '../../../editor/scene';
 import { createScript } from '../../../editor/script-types';
 
@@ -219,12 +229,18 @@ describe('standalone Player export', () => {
         });
         expect(archive.type).toBe('application/zip');
         const files = await entries(archive);
-        expect([...files.keys()].sort()).toEqual(
+        expect([...files.keys()].filter(path => !path.startsWith('content/')).sort()).toEqual(
             [...fixture.files.keys(), 'README.md', 'player.json', 'project.zip'].sort()
         );
+        expect(files.get(`content/${sound.hash}.bin`)).toBeDefined();
         for (const [path, data] of fixture.files) expect(files.get(path)).toEqual(data);
         const settings: unknown = JSON.parse(decoder.decode(files.get('player.json')));
-        expect(validatePlayerManifest(settings, valid)).toEqual(manifest);
+        expect(settings).toMatchObject({
+            format: 'hilo3d-player',
+            version: 2,
+            startSceneId: valid.activeSceneId,
+            engineVersion: version
+        });
         expect(decoder.decode(files.get('index.html'))).not.toContain(manifest.title);
         expect(decoder.decode(files.get('assets/runtime.js'))).not.toContain(script.source);
         expect(decoder.decode(files.get('README.md'))).toContain('static HTTP(S) host');
@@ -248,6 +264,7 @@ describe('standalone Player export', () => {
             '../index.html',
             '/index.html',
             'assets/../code.js',
+            'content/scene.bin',
             'assets//code.js',
             'https://elsewhere.test/a.js',
             'player.json',
@@ -469,6 +486,131 @@ describe('standalone Player export', () => {
         await expect(
             readDeploymentResponse(new Response(null, { status: 204 }), 5)
         ).rejects.toThrow('204');
+    });
+});
+
+describe('static scene delivery', () => {
+    it('loads only scene dependencies, shares payloads, and rejects corrupt or cancelled transitions', async () => {
+        const project = createProject(createDefaultScene());
+        const main = project.scenes['scene-main'];
+        if (!main?.nodes['hero-sphere']) throw new Error('Missing main fixture');
+        const sound = await importAsset(wave());
+        main.nodes['hero-sphere'].components = { audio: defaultAudioComponent(sound.id) };
+        project.assets[sound.id] = sound;
+        const second = structuredClone(main);
+        second.name = 'Courtyard';
+        project.scenes['courtyard'] = second;
+        const portal = createScript('courtyard-script');
+        project.scripts[portal.id] = portal;
+        const hero = second.nodes['hero-sphere'];
+        if (!hero) throw new Error('Missing second fixture');
+        hero.scripts = [portal.id];
+        const scriptPath = `content/${assetHash(encoder.encode(portal.source))}.bin`;
+        const assetPath = `content/${sound.hash}.bin`;
+        const fixture = templateFixture();
+        const valid = validateProject(project);
+        packPlayerContent(fixture.files, valid, createPlayerManifest(valid, version));
+        const fetcher = serve(fixture);
+        const paths = (): string[] =>
+            fetcher.mock.calls.map(([url]) =>
+                (url instanceof Request ? url.url : String(url)).slice(base.href.length)
+            );
+        const signal = new AbortController().signal;
+        const deployment = await openPlayerDeployment(base, version, signal);
+        expect(paths()).toEqual(['player.json']);
+        expect([...deployment.sceneNames.keys()].sort()).toEqual(['courtyard', 'scene-main']);
+        const first = await deployment.loadScene('scene-main', signal);
+        expect(paths()).toContain(assetPath);
+        expect(paths()).not.toContain(scriptPath);
+        expect(Object.keys(first.project.scenes)).toEqual(['scene-main']);
+        expect(first.project.scripts).toEqual({});
+        expect(first.project.assets[sound.id]?.data).toBe(sound.data);
+        fetcher.mockClear();
+        const secondScene = await deployment.loadScene('courtyard', signal, first.project);
+        expect(secondScene.project.scripts[portal.id]).toEqual(portal);
+        expect(secondScene.project.assets[sound.id]).toEqual(sound);
+        expect(paths()).not.toContain(assetPath);
+        expect(paths()).toContain(scriptPath);
+        expect(paths()).not.toContain('project.zip');
+        fixture.files.set(scriptPath, new Uint8Array(encoder.encode(portal.source).length));
+        await expect(deployment.loadScene('courtyard', signal, first.project)).rejects.toThrow(
+            'integrity'
+        );
+        expect(first.project.activeSceneId).toBe('scene-main');
+        fetcher.mockClear();
+        await expect(deployment.loadScene('courtyard', AbortSignal.abort())).rejects.toMatchObject({
+            name: 'AbortError'
+        });
+        expect(paths()).toEqual([]);
+    });
+
+    it('stages only one destination, coalesces repeat demand, and allows a failed prefetch to retry on travel', async () => {
+        const project = createProject(createDefaultScene());
+        const manifest = createPlayerManifest(project, version);
+        const waiting: { id: string; signal: AbortSignal; finish: () => void; fail: () => void }[] =
+            [];
+        const loadScene: PlayerDeployment['loadScene'] = (id, signal) =>
+            new Promise((resolve, reject) => {
+                waiting.push({
+                    id,
+                    signal,
+                    finish: () => {
+                        resolve({ project: { ...project, activeSceneId: id }, manifest });
+                    },
+                    fail: () => {
+                        reject(new Error('interrupted transfer'));
+                    }
+                });
+            });
+        const destination = new PlayerSceneStaging({
+            projectId: project.id,
+            revision: 0,
+            startSceneId: project.activeSceneId,
+            sceneNames: new Map(),
+            rememberProgress: false,
+            loadScene
+        });
+        const errors = vi.fn();
+        destination.prefetch('north', project, errors);
+        destination.prefetch('north', project, errors);
+        expect(waiting.map(request => request.id)).toEqual(['north']);
+        destination.prefetch('south', project, errors);
+        expect(waiting[0]?.signal.aborted).toBe(true);
+        waiting[0]?.fail();
+        const south = destination.acquire('south', project);
+        expect(waiting).toHaveLength(2);
+        waiting[1]?.finish();
+        expect((await south).project.activeSceneId).toBe('south');
+        expect(errors).not.toHaveBeenCalled();
+        destination.prefetch('east', project, errors);
+        waiting[2]?.fail();
+        await vi.waitFor(() => {
+            expect(errors).toHaveBeenCalledTimes(1);
+        });
+        destination.prefetch('east', project, errors);
+        expect(waiting).toHaveLength(3);
+        const retry = destination.acquire('east', project);
+        expect(waiting).toHaveLength(4);
+        destination.cancel();
+        waiting[3]?.finish();
+        await expect(retry).rejects.toMatchObject({ name: 'AbortError' });
+    });
+
+    it('opens legacy websites using their editable project archive', async () => {
+        const project = createProject(createDefaultScene());
+        const settings = createPlayerManifest(project, version);
+        const fixture = templateFixture();
+        fixture.files.set('player.json', encoder.encode(JSON.stringify(settings)));
+        fixture.files.set(
+            'project.zip',
+            new Uint8Array(await (await exportProjectArchive(project)).arrayBuffer())
+        );
+        serve(fixture);
+        const signal = new AbortController().signal;
+        const deployment = await openPlayerDeployment(base, version, signal);
+        const result = await deployment.loadScene(project.activeSceneId, signal);
+        expect(result.manifest).toEqual(settings);
+        expect(serializeProject(result.project)).toEqual(serializeProject(project));
     });
 });
 

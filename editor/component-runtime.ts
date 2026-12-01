@@ -3,6 +3,8 @@ import {
     HiloNodeTransform3D,
     PhysicsWorld,
     Rapier3DBackend,
+    type PhysicsCharacterController,
+    type PhysicsCollider,
     type PhysicsShape3D,
     type PhysicsRigidBody,
     type PhysicsWorldDiagnostics
@@ -295,6 +297,12 @@ export class ComponentRuntime {
     private world: PhysicsWorld<'3d'> | null = null;
     private readonly dynamics: DynamicBinding[] = [];
     private readonly bodies = new Map<string, PhysicsRigidBody<'3d'>>();
+    private character: PhysicsCharacterController<'3d'> | null = null;
+    private readonly kinematics = new Map<
+        string,
+        { collider: PhysicsCollider<'3d'>; bridge: HiloNodeTransform3D }
+    >();
+    private readonly movedCharacters = new Set<string>();
     private readonly colliderScales = new Map<string, SceneNode['transform']['scale']>();
     private readonly particles: { id: string; system: ParticleSystem; elapsed: number }[] = [];
     private readonly controller = new AbortController();
@@ -388,7 +396,7 @@ export class ComponentRuntime {
                               : 'dynamic',
                     continuousCollisionDetection: component.body === 'dynamic'
                 });
-                this.world.createCollider(
+                const collider = this.world.createCollider(
                     {
                         shape: colliderShape(component, node),
                         mass: component.mass,
@@ -398,6 +406,7 @@ export class ComponentRuntime {
                     },
                     body
                 );
+                if (component.body === 'kinematic') this.kinematics.set(id, { collider, bridge });
                 this.world.bindTransform(body, bridge, { interpolate: false });
                 this.bodies.set(id, body);
                 this.colliderScales.set(id, { x: node.scaleX, y: node.scaleY, z: node.scaleZ });
@@ -454,6 +463,8 @@ export class ComponentRuntime {
             binding.expected = structuredClone(transform);
             transforms[binding.id] = transform;
         }
+        for (const id of this.movedCharacters) transforms[id] = copyTransform(this.requireNode(id));
+        this.movedCharacters.clear();
         for (const particle of this.particles) {
             particle.system.simulate(dt, { fixedStep: FIXED_STEP });
             particle.elapsed += dt;
@@ -471,7 +482,42 @@ export class ComponentRuntime {
         if (commands.length > 128) throw new Error('Too many component commands in one step.');
         for (const command of commands) {
             const component = this.options.scene.nodes[command.nodeId]?.components;
-            if (command.type === 'applyImpulse') {
+            if (command.type === 'travel' || command.type === 'prefetch')
+                throw new Error('Scene travel belongs to the playback host.');
+            if (command.type === 'moveCharacter') {
+                const binding = this.kinematics.get(command.nodeId),
+                    body = this.bodies.get(command.nodeId);
+                if (
+                    !this.world ||
+                    !binding ||
+                    !body ||
+                    component?.physics?.sensor ||
+                    this.movedCharacters.has(command.nodeId)
+                )
+                    throw new Error(
+                        'Character movement requires one command per solid kinematic body per tick.'
+                    );
+                this.character ??= this.world.createCharacterController({
+                    offset: 0.015,
+                    slide: true,
+                    snapToGroundDistance: 0.1
+                });
+                const move = this.character.computeMovement(
+                    binding.collider,
+                    { x: command.x, y: command.y, z: command.z },
+                    { excludeRigidBody: body.handle, excludeSensors: true }
+                );
+                const pose = body.pose;
+                binding.bridge.writePose({
+                    rotation: pose.rotation,
+                    position: {
+                        x: pose.position.x + move.translation.x,
+                        y: pose.position.y + move.translation.y,
+                        z: pose.position.z + move.translation.z
+                    }
+                });
+                this.movedCharacters.add(command.nodeId);
+            } else if (command.type === 'applyImpulse') {
                 const body = this.bodies.get(command.nodeId);
                 if (!body || component?.physics?.body !== 'dynamic')
                     throw new Error('Impulse commands require a dynamic rigid body.');
@@ -560,6 +606,9 @@ export class ComponentRuntime {
         }
         this.world = null;
         this.dynamics.length = 0;
+        this.character = null;
+        this.kinematics.clear();
+        this.movedCharacters.clear();
         this.bodies.clear();
         this.colliderScales.clear();
         this.stopping = (async (): Promise<void> => {

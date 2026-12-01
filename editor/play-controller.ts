@@ -29,6 +29,8 @@ export interface PlayControllerOptions {
     onTransforms: (transforms: Transforms) => void;
     onRestore: () => void;
     onState: (state: PlayState, time: number) => void;
+    onPrefetch?: (sceneId: string) => void;
+    onTravel?: (sceneId: string) => void;
     onLog: (message: string) => void;
     onError: (message: string) => void;
 }
@@ -144,7 +146,7 @@ export class PlayController {
                     session.abort.signal
                 )) ?? null;
             if (!this.isCurrent(session)) return;
-            this.executeCommands(session);
+            this.executeCommands(session, false);
             if (session.pauseRequested) {
                 session.components?.pause?.();
                 this.changeState('paused');
@@ -187,6 +189,22 @@ export class PlayController {
             this.stateValue === 'playing'
         )
             this.changeState('paused');
+    }
+
+    /** Pause at a committed fixed step and copy the poses while the session still owns them. */
+    async checkpoint(): Promise<Transforms | null> {
+        const session = this.session;
+        if (!session) return null;
+        this.pause();
+        await session.starting;
+        await session.advancing;
+        if (!this.isCurrent(session) || this.state !== 'paused') return null;
+        return Object.fromEntries(
+            Object.entries(session.scene.nodes).map(([id, node]) => [
+                id,
+                structuredClone(node.transform)
+            ])
+        );
     }
 
     async step(): Promise<void> {
@@ -329,7 +347,7 @@ export class PlayController {
             const changes = await session.script.step(session.scene, dt, time);
             if (!this.isCurrent(session)) return;
             this.accept(session, { ...animated, ...changes });
-            this.executeCommands(session);
+            const travel = this.executeCommands(session, true);
             const componentChanges = await session.components?.step(dt, time, session.scene);
             if (!this.isCurrent(session)) return;
             if (componentChanges) this.accept(session, componentChanges);
@@ -337,17 +355,38 @@ export class PlayController {
             session.time = time;
             this.time = time;
             this.options.onState(this.stateValue, this.time);
+            if (travel !== null) this.options.onTravel?.(travel);
         } catch (error) {
             if (this.isCurrent(session)) this.fail(error);
         }
     }
 
-    private executeCommands(session: PlaySession): void {
+    private executeCommands(session: PlaySession, fixedStep: boolean): string | null {
         const commands = session.script.takeCommands();
-        if (!commands.length) return;
-        if (!session.components?.executeCommands)
-            throw new Error('This player has no component command runtime.');
-        session.components.executeCommands(commands);
+        if (!commands.length) return null;
+        if (
+            !fixedStep &&
+            commands.some(command => command.type === 'travel' || command.type === 'moveCharacter')
+        )
+            throw new Error('Scene travel and character movement require an update step.');
+        const travel = commands.filter(command => command.type === 'travel');
+        if (travel.length > 1) throw new Error('Only one scene transition is allowed per step.');
+        if (travel.length && !this.options.onTravel)
+            throw new Error('Scene travel is unavailable in this host.');
+        const prefetch = commands.find(command => command.type === 'prefetch');
+        if (prefetch) this.options.onPrefetch?.(prefetch.sceneId);
+        const effects =
+            travel.length || prefetch
+                ? commands.filter(
+                      command => command.type !== 'travel' && command.type !== 'prefetch'
+                  )
+                : commands;
+        if (effects.length) {
+            if (!session.components?.executeCommands)
+                throw new Error('This player has no component command runtime.');
+            session.components.executeCommands(effects);
+        }
+        return travel[0]?.sceneId ?? null;
     }
 
     private sampleAnimation(session: PlaySession, time = session.time): Transforms {

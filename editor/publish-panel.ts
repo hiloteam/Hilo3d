@@ -63,6 +63,7 @@ export class PublishPanel {
             <label>Title<input name="title" aria-label="Website title" maxlength="120" value="${escape(settings.title)}" /></label>
             <label>First scene<select name="startSceneId" aria-label="Website first scene">${options}</select></label>
             <label class="publish-checkbox"><input type="checkbox" name="showControls" ${settings.showControls ? 'checked' : ''} />Show scene selector and playback controls</label>
+            <label class="publish-checkbox"><input type="checkbox" name="rememberProgress" ${settings.rememberProgress ? 'checked' : ''} />Remember gameplay checkpoints on this device</label>
             <h3>Scene playback</h3>${Object.entries(project.scenes)
                 .map(([id, scene]) => {
                     const cameras = Object.entries(scene.nodes).filter(
@@ -90,6 +91,8 @@ export class PublishPanel {
         if (input.name === 'startSceneId') settings.startSceneId = input.value;
         if (input.name === 'showControls' && input instanceof HTMLInputElement)
             settings.showControls = input.checked;
+        if (input.name === 'rememberProgress' && input instanceof HTMLInputElement)
+            settings.rememberProgress = input.checked;
         const sceneId = input.dataset['scene'];
         if (sceneId && (input.name === 'camera' || input.name === 'clip')) {
             const values = input.name === 'camera' ? settings.cameras : settings.clips;

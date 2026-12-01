@@ -115,6 +115,12 @@ The inspector edits authored values. Previewed animation and Play transforms rem
 Stopping playback restores authored state. Imported model animation, skin and morph resources are
 cloned per instance while immutable geometry and textures can be shared safely.
 
+Light nodes can be switched between directional, ambient, point and spot in the inspector. Point and
+spot lights have an authored range of 0.1–1,000 metres and an optional shared-atlas shadow. Point
+shadows use six 256-pixel faces. Spot shadows use one 256-pixel map and a fixed 18° inner / 28°
+outer cone directed along the node's local negative Z axis. Both follow hierarchy transforms,
+undo/redo, serialized scenes and exported Player playback.
+
 ## Assets
 
 The asset library imports binary glTF (`.glb`) models, static PNG/JPEG/WebP textures and PCM WAV
@@ -198,10 +204,13 @@ Attach scripts to objects explicitly. `ctx` provides `id`, `name`, `time`, read-
 rotation and scale, bounded key/pointer input, transform setters, `translate`, `rotate` and `log`.
 Angles are degrees and `dt` is seconds. Lifecycle callbacks are synchronous; asynchronous callbacks
 are rejected. Script instance state can live on the returned lifecycle object. Disabled assets do
-not execute. Bound scripts can also use `applyImpulse`, `emitParticles`, `playAudio` and
-`stopAudio`; these require the corresponding component and pass bounded host validation. Dynamic
-bodies reject script transform writes. Exact command and transform ownership contracts are in
-[Player scripts](./PLAYER.md#scripts-animation-and-the-simulation-clock).
+not execute. A script can sample gameplay actions, read another bound node's position, move a
+kinematic character through collision queries and request a scene transition. Studio Play keeps
+visited poses in its preview and restores the editable scene on Stop.
+[Gameplay commands](./PLAYER.md#lantern-passage). Bound scripts can also use `applyImpulse`,
+`emitParticles`, `playAudio` and `stopAudio`; these require the corresponding component and pass
+bounded host validation. Dynamic bodies reject script transform writes. Exact command and transform
+ownership contracts are in [Player scripts](./PLAYER.md#scripts-animation-and-the-simulation-clock).
 
 Play waits for scene assets, copies authored state, starts scripts and prepares components. A shared
 60 Hz fixed-step clock samples the selected clip, runs scripts, advances imported GLB animation and
@@ -294,9 +303,10 @@ backup. The editor does not connect to a hosted model or present simulated gener
 AI feature.
 
 Limits include 32 scenes per project, 1,000 nodes and 256 materials per scene, eight directional
-lights including hidden ones, hierarchy depth 64, 64 prefab templates, 256 prefab instances, 64
-script assets and 128 animation clips. A scene source is capped at 2 MiB. New object families or
-format versions require explicit validation and migration tests.
+lights, eight spot lights and sixteen point lights including hidden ones, hierarchy depth 64, 64
+prefab templates, 256 prefab instances, 64 script assets and 128 animation clips. A scene source is
+capped at 2 MiB. New object families or format versions require explicit validation and migration
+tests.
 
 ## Rendering and lifecycle boundary
 

@@ -1,8 +1,10 @@
 import './style.css';
+import './quality';
 import packageJson from '../../package.json' with { type: 'json' };
-import { importProjectArchive } from '../project-archive';
-import { readDeploymentResponse } from '../player-export';
-import { validatePlayerManifest, type PlayerManifest } from '../player-manifest';
+import { openPlayerDeployment, type PlayerDeployment } from '../player-content';
+import { PlayerSceneStaging } from '../player-scene-staging';
+import { PlayerProgress } from '../player-progress';
+import type { PlayerManifest } from '../player-manifest';
 import type { ProjectDocument } from '../project';
 import { EditorViewport } from '../viewport';
 import { PlayController } from '../play-controller';
@@ -27,7 +29,12 @@ const pause = element('pause', HTMLButtonElement);
 const restart = element('restart', HTMLButtonElement);
 const scenes = element('scene', HTMLSelectElement);
 const loading = new AbortController();
+const checkpoint = element('checkpoint', HTMLButtonElement);
+let deployment: PlayerDeployment;
+let staging: PlayerSceneStaging | undefined;
+let authored: ProjectDocument;
 let project: ProjectDocument;
+let progress: PlayerProgress | undefined;
 let manifest: PlayerManifest;
 let viewport: EditorViewport | undefined;
 let playback: ViewportPlayback | undefined;
@@ -56,10 +63,11 @@ function clearInput(): void {
     input();
 }
 
-async function prepareScene(): Promise<void> {
+async function prepareScene(replaceAssets = false): Promise<void> {
     const scene = project.scenes[project.activeSceneId];
     if (!viewport || !scene) throw new Error('Player scene is unavailable');
-    viewport.setScene(scene);
+    if (replaceAssets) await viewport.setAssets(project.assets, scene);
+    else viewport.setScene(scene);
     await viewport.waitForAssets();
     if (destroyed) throw new DOMException('Player closed', 'AbortError');
     viewport.setCamera(manifest.cameras[project.activeSceneId] ?? null);
@@ -103,26 +111,108 @@ function begin(): void {
     }
 }
 
-async function changeScene(id: string): Promise<void> {
-    if (!controller || !Object.hasOwn(project.scenes, id) || switching) return;
+function disableProgress(cause: unknown): void {
+    progress = undefined;
+    checkpoint.hidden = true;
+    report(cause);
+}
+
+function restoredProject(source: ProjectDocument): ProjectDocument {
+    try {
+        return progress?.restoreScene(source) ?? source;
+    } catch (cause) {
+        disableProgress(cause);
+        return source;
+    }
+}
+
+async function saveProgress(): Promise<void> {
+    if (!progress || !controller) return;
+    const source = authored;
+    const transforms = await controller.checkpoint();
+    if (transforms) {
+        try {
+            progress.saveScene(source, transforms);
+        } catch (cause) {
+            disableProgress(cause);
+        }
+    }
+}
+checkpoint.addEventListener('click', () => {
+    if (!controller || switching || checkpoint.disabled) return;
+    const resumeAfterSave = controller.playbackRequested;
+    const scene = authored;
+    checkpoint.disabled = true;
+    void saveProgress()
+        .then(async () => {
+            if (progress) status.textContent = 'Checkpoint saved.';
+            if (resumeAfterSave && !switching && !destroyed && !suspended && scene === authored)
+                await controller?.play();
+        })
+        .catch(report)
+        .finally(() => {
+            checkpoint.disabled = false;
+        });
+});
+
+async function changeScene(
+    id: string,
+    mode: 'select' | 'travel' | 'restart' = 'select'
+): Promise<void> {
+    if (!controller || !staging || switching || destroyed) return;
+    if (!deployment.sceneNames.has(id)) throw new Error('Unknown Player scene');
+    const previous = { authored, manifest };
+    const wasPlaying = controller.playbackRequested;
     switching = true;
     start.disabled = true;
     scenes.disabled = true;
     clearInput();
+    let replaced = false;
     try {
+        const next =
+            id === authored.activeSceneId
+                ? { project: authored, manifest }
+                : await staging.acquire(id, authored);
+        if (id === authored.activeSceneId) staging.cancel();
+        loading.signal.throwIfAborted();
+        if (mode !== 'restart') await saveProgress();
         await controller.dispose();
+        loading.signal.throwIfAborted();
         playback = undefined;
-        project = { ...project, activeSceneId: id };
-        await prepareScene();
+        replaced = true;
+        authored = next.project;
+        manifest = next.manifest;
+        project = mode === 'restart' ? authored : restoredProject(authored);
+        await prepareScene(true);
+        if (progress) {
+            try {
+                if (mode === 'restart') progress.resetScene(id);
+                progress.enter(id);
+            } catch (cause) {
+                disableProgress(cause);
+            }
+        }
         status.textContent = 'Ready. Start to run this scene and enable sound.';
         welcome.hidden = false;
         start.textContent = 'Start experience';
         root.dataset['scene'] = id;
+    } catch (cause) {
+        if (replaced && !loading.signal.aborted) {
+            authored = previous.authored;
+            project = restoredProject(previous.authored);
+            manifest = previous.manifest;
+            await prepareScene(true);
+        }
+        if (wasPlaying && !loading.signal.aborted && !suspended && controller.state === 'paused')
+            await controller.play();
+        throw cause;
     } finally {
         switching = false;
-        scenes.disabled = false;
+        scenes.value = project.activeSceneId;
+        scenes.disabled = destroyed;
         start.disabled = destroyed;
     }
+    if (mode === 'travel') begin();
 }
 
 start.addEventListener('click', begin);
@@ -137,7 +227,7 @@ restart.addEventListener('click', () => {
         if (!scene) return;
         const audio = ComponentAudioSession.create(scene);
         void audio?.unlock().catch(report);
-        void changeScene(project.activeSceneId)
+        void changeScene(project.activeSceneId, 'restart')
             .then(async () => {
                 if (destroyed) return;
                 pendingAudio = audio;
@@ -234,6 +324,7 @@ window.addEventListener('pagehide', event => {
     if (event.persisted) return;
     destroyed = true;
     loading.abort();
+    staging?.cancel();
     const current = viewport;
     void Promise.all([controller?.dispose(), pendingAudio?.stop()])
         .finally(() => current?.destroy())
@@ -246,30 +337,33 @@ window.addEventListener('pageshow', event => {
 async function boot(): Promise<void> {
     if (location.protocol === 'file:')
         throw new Error('Serve this folder over HTTP or HTTPS to open the experience.');
-    const [settingsData, projectData] = await Promise.all([
-        fetch(new URL('./player.json', document.baseURI), { signal: loading.signal }).then(
-            response => readDeploymentResponse(response, 128 * 1024, loading.signal)
-        ),
-        fetch(new URL('./project.zip', document.baseURI), { signal: loading.signal }).then(
-            response => readDeploymentResponse(response, 128 * 1024 * 1024, loading.signal)
-        )
-    ]);
-    project = await importProjectArchive(new Blob([projectData]));
-    manifest = validatePlayerManifest(
-        JSON.parse(new TextDecoder().decode(settingsData)) as unknown,
-        project
+    deployment = await openPlayerDeployment(
+        new URL('.', document.baseURI),
+        packageJson.version,
+        loading.signal
     );
-    if (manifest.engineVersion !== packageJson.version)
-        throw new Error(
-            'This project requires a different Player runtime version. Re-export it from Studio.'
-        );
-    project = { ...project, activeSceneId: manifest.startSceneId };
+    staging = new PlayerSceneStaging(deployment);
+    if (deployment.rememberProgress) {
+        try {
+            progress = new PlayerProgress(deployment.projectId, deployment.revision, localStorage);
+            checkpoint.hidden = false;
+        } catch (cause) {
+            disableProgress(cause);
+        }
+    }
+    const savedScene = progress?.activeSceneId;
+    const initialSceneId =
+        savedScene && deployment.sceneNames.has(savedScene) ? savedScene : deployment.startSceneId;
+    const initial = await deployment.loadScene(initialSceneId, loading.signal);
+    authored = initial.project;
+    project = restoredProject(authored);
+    manifest = initial.manifest;
     loading.signal.throwIfAborted();
     document.title = manifest.title;
     element('title').textContent = manifest.title;
     element('welcome-title').textContent = manifest.title;
     scenes.replaceChildren(
-        ...Object.entries(project.scenes).map(([id, scene]) => new Option(scene.name, id))
+        ...Array.from(deployment.sceneNames, ([sceneId, name]) => new Option(name, sceneId))
     );
     scenes.value = project.activeSceneId;
     const backend = new URL(location.href).searchParams.get('backend') ?? 'auto';
@@ -285,8 +379,12 @@ async function boot(): Promise<void> {
         viewport.destroy();
         return;
     }
-    await viewport.setAssets(project.assets);
-    await prepareScene();
+    await prepareScene(true);
+    try {
+        progress?.enter(initialSceneId);
+    } catch (cause) {
+        disableProgress(cause);
+    }
     if (!document.hidden && !suspended) viewport.startRendering();
     controller = new PlayController({
         getProject: () => project,
@@ -318,11 +416,17 @@ async function boot(): Promise<void> {
             pause.disabled = state !== 'playing' && state !== 'paused';
             pause.textContent = state === 'paused' ? 'Resume' : 'Pause';
             restart.disabled = state === 'starting';
-            scenes.disabled = state === 'starting';
+            scenes.disabled = switching || state === 'starting';
             welcome.hidden = state === 'playing' || state === 'paused';
             element('toolbar').hidden = !manifest.showControls && welcome.hidden;
             if (state === 'starting') status.textContent = 'Starting scripts, physics and effects…';
             if (state === 'stopped') status.textContent = 'Ready to start.';
+        },
+        onPrefetch: id => {
+            if (!switching && !destroyed) staging?.prefetch(id, authored, report);
+        },
+        onTravel: id => {
+            void changeScene(id, 'travel').catch(report);
         },
         onLog: message => {
             root.dataset['lastLog'] = message.slice(0, 1000);

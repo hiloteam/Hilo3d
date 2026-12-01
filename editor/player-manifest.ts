@@ -10,6 +10,7 @@ export interface PlayerManifest {
     cameras: Record<string, string>;
     clips: Record<string, string>;
     showControls: boolean;
+    rememberProgress?: boolean;
 }
 
 export function createPlayerManifest(
@@ -54,7 +55,8 @@ export function validatePlayerManifest(value: unknown, project: ProjectDocument)
         'startSceneId',
         'cameras',
         'clips',
-        'showControls'
+        'showControls',
+        'rememberProgress'
     ];
     if (
         Object.keys(input).some(key => !keys.includes(key)) ||
@@ -62,6 +64,8 @@ export function validatePlayerManifest(value: unknown, project: ProjectDocument)
         input['version'] !== 1
     )
         throw new Error('Unsupported Player manifest');
+    if (input['rememberProgress'] !== undefined && typeof input['rememberProgress'] !== 'boolean')
+        throw new Error('Invalid checkpoint setting');
     const title = input['title'];
     const engineVersion = input['engineVersion'];
     const startSceneId = input['startSceneId'];
@@ -104,6 +108,9 @@ export function validatePlayerManifest(value: unknown, project: ProjectDocument)
         startSceneId,
         cameras,
         clips,
+        ...(typeof input['rememberProgress'] === 'boolean'
+            ? { rememberProgress: input['rememberProgress'] }
+            : {}),
         showControls: input['showControls']
     };
 }

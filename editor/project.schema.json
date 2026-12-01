@@ -254,7 +254,7 @@
       "required": ["kind", "color", "intensity"],
       "properties": {
         "kind": {
-          "enum": ["directional", "ambient"]
+          "enum": ["directional", "ambient", "point", "spot"]
         },
         "color": {
           "$ref": "#/$defs/scene-color"
@@ -263,6 +263,36 @@
           "type": "number",
           "minimum": 0,
           "maximum": 100
+        },
+        "range": {
+          "type": "number",
+          "minimum": 0.1,
+          "maximum": 1000
+        },
+        "shadows": {
+          "type": "boolean"
+        }
+      },
+      "if": {
+        "properties": {
+          "kind": {
+            "enum": ["point", "spot"]
+          }
+        }
+      },
+      "then": {
+        "required": ["range", "shadows"]
+      },
+      "else": {
+        "not": {
+          "anyOf": [
+            {
+              "required": ["range"]
+            },
+            {
+              "required": ["shadows"]
+            }
+          ]
         }
       }
     },
@@ -431,7 +461,7 @@
       ]
     },
     "scene": {
-      "description": "Editable scene source. IDs are semantic stable keys; positions use meters, rotations use Euler degrees, colors use sRGB. Parent cycles, dangling references, more than 8 directional lights (including hidden lights), hierarchy depth above 64, and documents above 2 MiB are additionally rejected at runtime. The importer migrates primitive-only v1 and v2 documents to v3. Components require version 3. Particle, audio and rigid-body ownership budgets are also validated at runtime. Asset and script references are resolved by the containing project.",
+      "description": "Editable scene source. IDs are semantic stable keys; positions use meters, rotations use Euler degrees, colors use sRGB. Parent cycles, dangling references, more than 8 directional, 8 spot or 16 point lights (including hidden lights), hierarchy depth above 64, and documents above 2 MiB are additionally rejected at runtime. The importer migrates primitive-only v1 and v2 documents to v3. Components require version 3. Particle, audio and rigid-body ownership budgets are also validated at runtime. Asset and script references are resolved by the containing project.",
       "type": "object",
       "additionalProperties": false,
       "required": ["format", "version", "name", "units", "environment", "materials", "nodes"],
@@ -565,7 +595,7 @@
         }
       },
       "required": ["id", "name", "kind", "mimeType", "size", "hash", "source", "data"],
-      "description": "Checksums, ID hash suffix, image/GLB content, MIME-kind agreement and embedded-only dependencies are verified by the runtime parser. Audio is strict RIFF integer PCM WAV, mono/stereo, 8/16/24/32 bits, 8000\u2013192000 Hz and at most 300 seconds."
+      "description": "Checksums, ID hash suffix, image/GLB content, MIME-kind agreement and embedded-only dependencies are verified by the runtime parser. Audio is strict RIFF integer PCM WAV, mono/stereo, 8/16/24/32 bits, 8000–192000 Hz and at most 300 seconds."
     },
     "prefab": {
       "type": "object",

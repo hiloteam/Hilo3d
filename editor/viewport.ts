@@ -1,4 +1,6 @@
 import * as H from '../src/Hilo3d';
+import type { PennantComparison, PennantMode } from './character-deformation';
+import { viewportQualityOptions, type ViewportQuality } from './render-quality';
 import {
     createTestFrameControl,
     type TestFrameControl
@@ -28,6 +30,8 @@ export interface EditorViewportOptions {
     mode?: 'editor' | 'player';
     backend?: 'auto' | 'webgl2' | 'webgpu';
     autoStart?: boolean;
+    quality?: ViewportQuality;
+    deformation?: PennantMode;
     /** Player owners stop scripts/components before destroying the Stage on page exit. */
     managePageLifecycle?: boolean;
 }
@@ -268,6 +272,19 @@ export class EditorViewport {
             y: 3.7,
             z: 4.8
         });
+        // Picking writes exact mesh IDs. Keep the authoring viewport on its original pipeline.
+        const query =
+            options.mode === 'player' ? new URL(location.href).searchParams : new URLSearchParams();
+        const mode = options.deformation ?? query.get('deformation');
+        if (mode !== null && mode !== 'compute' && mode !== 'vertex')
+            throw new RangeError(`Unknown deformation comparison: ${mode}`);
+        const comparison =
+            mode === null
+                ? undefined
+                : new (await import('./character-deformation')).PennantComparison(
+                      mode,
+                      query.get('poseView') === 'motion'
+                  );
         const stage = await H.Stage.create({
             container,
             camera,
@@ -275,7 +292,7 @@ export class EditorViewport {
             width,
             height,
             pixelRatio: Math.min(window.devicePixelRatio || 1, 2),
-            antialias: true,
+            ...viewportQualityOptions(options.quality ?? query.get('quality'), comparison),
             useInstanced: true,
             clearColor: color('#292b30')
         });
@@ -287,7 +304,8 @@ export class EditorViewport {
                 onSelect,
                 onError,
                 onTransform,
-                options
+                options,
+                comparison
             );
         } catch (cause) {
             stage.destroy();
@@ -303,7 +321,8 @@ export class EditorViewport {
         private readonly onSelect: (id: string | null) => void,
         private readonly onError: (message: string) => void,
         private readonly onTransform: ((gesture: TransformGesture) => void) | undefined,
-        private readonly options: EditorViewportOptions
+        private readonly options: EditorViewportOptions,
+        private readonly comparison?: PennantComparison
     ) {
         this.backend = stage.renderer.backend;
         this.interactionEnabled = options.mode !== 'player';
@@ -432,10 +451,12 @@ export class EditorViewport {
     }
 
     stepModelAnimations(seconds: number): void {
+        if (this.comparison) this.comparison.elapsed += seconds;
         for (const animation of this.modelAnimations) animation.update(seconds);
     }
 
     stopModelAnimations(): void {
+        if (this.comparison) this.comparison.elapsed = 0;
         for (const animation of this.modelAnimations) animation.stop(true);
         this.modelAnimations.clear();
     }
@@ -525,9 +546,24 @@ export class EditorViewport {
                 node.material =
                     this.materials.get(descriptor.material ?? '') ?? this.fallbackMaterial;
                 this.meshIds.set(node, id);
-            } else if (node instanceof H.DirectionalLight || node instanceof H.AmbientLight) {
+            } else if (node instanceof H.Light) {
                 node.color.copy(color(descriptor.light?.color ?? '#ffffff'));
                 node.amount = descriptor.light?.intensity ?? 1;
+                const light = descriptor.light;
+                if (
+                    light &&
+                    'range' in light &&
+                    (node instanceof H.PointLight || node instanceof H.SpotLight)
+                ) {
+                    node.range = light.range;
+                    if (!light.shadows) node.shadow = null;
+                    else if (!node.shadow || node.shadow.cameraInfo?.far !== light.range)
+                        node.shadow = {
+                            width: 256,
+                            height: 256,
+                            cameraInfo: { near: 0.05, far: light.range }
+                        };
+                }
             } else if (node instanceof H.PerspectiveCamera && descriptor.camera) {
                 node.fov = descriptor.camera.fov;
                 node.near = descriptor.camera.near;
@@ -549,6 +585,8 @@ export class EditorViewport {
             }
         }
         this.syncModels(scene);
+        if (this.comparison)
+            this.comparison.anchor = this.getRuntimeNode('courier-pennant') ?? null;
         if (
             this.viewedCamera &&
             !(this.nodes.get(this.viewedCamera)?.node instanceof H.PerspectiveCamera)
@@ -564,9 +602,12 @@ export class EditorViewport {
     }
 
     /** Register portable project bytes and wait for the currently requested, available assets. */
-    async setAssets(assets: Readonly<Record<string, ProjectAsset>>): Promise<void> {
+    async setAssets(
+        assets: Readonly<Record<string, ProjectAsset>>,
+        scene = this.sceneDocument
+    ): Promise<void> {
         this.assetRuntime.setAssets(assets);
-        if (this.sceneDocument) this.setScene(this.sceneDocument);
+        if (scene) this.setScene(scene);
         await this.settleAssets(false);
     }
 
@@ -1022,6 +1063,13 @@ export class EditorViewport {
             });
         if (descriptor.type === 'light') {
             if (descriptor.light?.kind === 'ambient') return new H.AmbientLight();
+            if (descriptor.light?.kind === 'point') return new H.PointLight();
+            if (descriptor.light?.kind === 'spot')
+                return new H.SpotLight({
+                    direction: new H.Vector3(0, 0, -1),
+                    cutoff: 18,
+                    outerCutoff: 28
+                });
             return new H.DirectionalLight({
                 direction: new H.Vector3(0, 0, -1),
                 shadow: {

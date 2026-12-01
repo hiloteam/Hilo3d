@@ -51,6 +51,10 @@ interface ScriptContext {
     setRotation(x: number, y: number, z: number): void;
     rotate(x: number, y: number, z: number): void;
     setScale(x: number, y?: number, z?: number): void;
+    trackedPosition(nodeId: string): Readonly<Vector> | null;
+    moveCharacter(x: number, y: number, z: number): void;
+    prefetch(sceneId: string): void;
+    travel(sceneId: string): void;
     applyImpulse(x: number, y: number, z: number): void;
     emitParticles(count: number): void;
     playAudio(): void;
@@ -125,6 +129,7 @@ export function installScriptWorker(scope: ScriptWorkerScope): void {
                 return Object.freeze({ ...value.scale });
             },
             input: Object.freeze({
+                ...(input.actions ? { actions: Object.freeze({ ...input.actions }) } : {}),
                 keys: Object.freeze([...input.keys]),
                 pointer: Object.freeze({ ...input.pointer })
             }),
@@ -155,6 +160,23 @@ export function installScriptWorker(scope: ScriptWorkerScope): void {
             setScale(x: number, y = x, z = x): void {
                 editTransform();
                 value.scale = finite([x, y, z], 0.001, 10_000);
+            },
+            trackedPosition(nodeId: string): Readonly<Vector> | null {
+                const pose = Object.hasOwn(transforms, nodeId) ? transforms[nodeId] : undefined;
+                return pose ? Object.freeze({ ...pose.position }) : null;
+            },
+            moveCharacter(x: number, y: number, z: number): void {
+                enqueue({
+                    type: 'moveCharacter',
+                    nodeId: binding.nodeId,
+                    ...finite([x, y, z], -1, 1)
+                });
+            },
+            prefetch(sceneId: string): void {
+                enqueue({ type: 'prefetch', nodeId: binding.nodeId, sceneId });
+            },
+            travel(sceneId: string): void {
+                enqueue({ type: 'travel', nodeId: binding.nodeId, sceneId });
             },
             applyImpulse(x: number, y: number, z: number): void {
                 const impulse = finite([x, y, z], -1e6, 1e6);

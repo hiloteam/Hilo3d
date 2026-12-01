@@ -373,6 +373,20 @@ function renderHierarchy(): void {
 function field(label: string, control: string): string {
     return `<label class="property-field"><span>${label}</span>${control}</label>`;
 }
+function lightInspector(light: NonNullable<SceneNode['light']>): string {
+    const kinds = ['directional', 'ambient', 'point', 'spot'];
+    const selectKind = `<select data-field="light-kind" aria-label="Light type">${kinds.map(kind => `<option value="${kind}" ${kind === light.kind ? 'selected' : ''}>${kind}</option>`).join('')}</select>`;
+    const local =
+        'range' in light
+            ? field('Range (m)', numberInput('light-range', light.range, 'min="0.1" max="1000"')) +
+              field(
+                  'Cast shadows',
+                  `<input type="checkbox" data-field="light-shadows" aria-label="Cast light shadows" ${light.shadows ? 'checked' : ''}/>`
+              )
+            : '';
+    return `<section class="property-section"><h3>${icon('down')}${icon('light')}Light</h3>${field('Type', selectKind)}${field('Color', `<input type="color" data-field="light-color" aria-label="Light color" value="${light.color}"/>`)}${field('Intensity', numberInput('intensity', light.intensity, 'min="0" max="100"'))}${local}</section>`;
+}
+
 function patchPropertyView(): void {
     element('#project-name').textContent = scene.name;
     element<HTMLButtonElement>('#undo').disabled = !canEditShared || !history.canUndo;
@@ -396,6 +410,11 @@ function patchPropertyView(): void {
         if (node.light) {
             values['light-color'] = node.light.color;
             values['intensity'] = node.light.intensity;
+            values['light-kind'] = node.light.kind;
+            if ('range' in node.light) {
+                values['light-range'] = node.light.range;
+                values['light-shadows'] = node.light.shadows;
+            }
         }
         if (node.camera)
             for (const key of ['fov', 'near', 'far'] as const)
@@ -512,7 +531,7 @@ function renderInspector(): void {
               )}${field('Base color', `<div class="color-field"><input type="color" data-field="color" aria-label="Base color" value="${material.color}"/><span>${material.color.toUpperCase()}</span></div>`)}${field('Metallic', `<div class="range-field"><input type="range" data-field="metallic" aria-label="Metallic" min="0" max="1" step="0.01" value="${String(material.metallic)}"/><output>${material.metallic.toFixed(2)}</output></div>`)}${field('Roughness', `<div class="range-field"><input type="range" data-field="roughness" aria-label="Roughness" min="0" max="1" step="0.01" value="${String(material.roughness)}"/><output>${material.roughness.toFixed(2)}</output></div>`)}<p class="property-hint">Material changes apply to all objects using this surface.</p></section>`
             : ''
     }
-    ${node.light ? `<section class="property-section"><h3>${icon('down')}${icon('light')}Light<span>${node.light.kind}</span></h3>${field('Color', `<input type="color" data-field="light-color" aria-label="Light color" value="${node.light.color}"/>`)}${field('Intensity', numberInput('intensity', node.light.intensity, 'min="0" max="20"'))}</section>` : ''}
+    ${node.light ? lightInspector(node.light) : ''}
     <section class="property-section object-actions"><h3>${icon('down')}Object</h3><div class="object-id"><span>Stable ID</span><code>${selected ?? ''}</code></div><div><button data-action="duplicate">${icon('copy')}Duplicate</button><button data-action="delete">${icon('trash')}Delete</button></div></section>`;
     if (node.camera) {
         element('#inspector-content').insertAdjacentHTML(
@@ -1157,7 +1176,32 @@ element('#inspector-content').addEventListener('change', event => {
             else if (key === 'material') {
                 if (input.value) node.material = input.value;
                 else Reflect.deleteProperty(node, 'material');
-            } else if (key === 'light-color' && node.light) node.light.color = input.value;
+            } else if (key === 'light-kind' && node.light) {
+                const kind = input.value;
+                const { color, intensity } = node.light;
+                if (kind === 'ambient' || kind === 'directional')
+                    node.light = { kind, color, intensity };
+                else if (kind === 'point' || kind === 'spot') {
+                    const local =
+                        'range' in node.light ? node.light : { range: 10, shadows: false };
+                    node.light = {
+                        kind,
+                        color,
+                        intensity,
+                        range: local.range,
+                        shadows: local.shadows
+                    };
+                }
+            } else if (key === 'light-range' && node.light && 'range' in node.light)
+                node.light.range = Number(input.value);
+            else if (
+                key === 'light-shadows' &&
+                node.light &&
+                'shadows' in node.light &&
+                input instanceof HTMLInputElement
+            )
+                node.light.shadows = input.checked;
+            else if (key === 'light-color' && node.light) node.light.color = input.value;
             else if (key === 'intensity' && node.light) node.light.intensity = Number(input.value);
             else if (key.startsWith('camera.') && node.camera) {
                 const property = key.slice(7);
@@ -1191,6 +1235,7 @@ element('#inspector-content').addEventListener('change', event => {
         'Properties updated',
         true
     );
+    if (key === 'light-kind') renderInspector();
     if (key === 'parent') renderHierarchy();
     if (key === 'material') {
         renderInspector();
@@ -1314,15 +1359,58 @@ const componentPanel = new ComponentPanel({
 const assetPanel = new AssetPanel(authoringOptions);
 const prefabPanel = new PrefabPanel(authoringOptions);
 const scriptPanel = new ScriptPanel(app, authoringOptions);
+let travelPreview: ProjectDocument | null = null;
+let switchingPreview = false;
+
+async function travelInStudio(destination: string): Promise<void> {
+    const project = travelPreview ?? history.project;
+    if (!Object.hasOwn(project.scenes, destination)) throw new Error('Unknown destination scene');
+    if (switchingPreview || destination === project.activeSceneId) return;
+    switchingPreview = true;
+    try {
+        const poses = await playController.checkpoint();
+        if (!poses || isClosed()) return;
+        const current = project.scenes[project.activeSceneId];
+        if (!current) return;
+        const nodes = { ...current.nodes };
+        for (const [id, transform] of Object.entries(poses)) {
+            const node = nodes[id];
+            if (node) nodes[id] = { ...node, transform };
+        }
+        await playController.dispose();
+        if (isClosed() || history.project.id !== project.id) return;
+        travelPreview = {
+            ...project,
+            activeSceneId: destination,
+            scenes: { ...project.scenes, [project.activeSceneId]: { ...current, nodes } }
+        };
+        await playController.play();
+    } finally {
+        switchingPreview = false;
+    }
+}
 const playController = new PlayController({
-    getProject: () => history.project,
+    getProject: () => travelPreview ?? history.project,
+    onTravel: destination => {
+        void travelInStudio(destination).catch((error: unknown) => {
+            notify(errorMessage(error), true);
+        });
+    },
     getClipId: () => element<HTMLSelectElement>('#runtime-clip').value || null,
     beforeStart: async signal => {
         if (!viewport) throw new Error('The scene renderer is not ready.');
         await viewportReady;
+        const destination = travelPreview?.scenes[travelPreview.activeSceneId];
+        if (destination) viewport.setScene(destination);
         await viewport.waitForAssets();
         signal.throwIfAborted();
-        viewport.setCamera(element<HTMLSelectElement>('#authored-camera').value || null);
+        viewport.setCamera(
+            destination
+                ? (Object.keys(destination.nodes).find(
+                      id => destination.nodes[id]?.type === 'camera'
+                  ) ?? null)
+                : element<HTMLSelectElement>('#authored-camera').value || null
+        );
     },
     createComponents: async (runtimeScene, project, signal) => {
         if (!viewport) throw new Error('The scene renderer is not ready.');
@@ -1343,6 +1431,7 @@ const playController = new PlayController({
     },
     onRestore: () => {
         componentPlayback = undefined;
+        if (!switchingPreview) travelPreview = null;
         if (isClosed()) return;
         viewport?.setCamera(null);
         element<HTMLSelectElement>('#authored-camera').value = '';
@@ -1356,6 +1445,9 @@ const playController = new PlayController({
             renderInspector();
         }
         app.dataset['playState'] = state;
+        const previewScene = travelPreview?.scenes[travelPreview.activeSceneId];
+        if (previewScene && active) element('.view-subtitle').textContent = previewScene.name;
+        else if (!active) element('.view-subtitle').textContent = 'Studio workspace';
         element('#play-button').classList.toggle('active', active);
         element<HTMLButtonElement>('#pause-play').disabled = state !== 'playing';
         element<HTMLButtonElement>('#stop-play').disabled = !active;

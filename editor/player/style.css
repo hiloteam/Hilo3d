@@ -146,3 +146,46 @@ h1 {
         padding: 7px 9px;
     }
 }
+
+#game-controls {
+    position: fixed;
+    bottom: 12px;
+    left: 12px;
+    z-index: 2;
+    padding: 8px 12px;
+    border-radius: 8px;
+    background: #191c24ec;
+}
+#game-controls summary {
+    cursor: pointer;
+}
+#player:not([data-state='playing']):not([data-state='paused']) #game-controls {
+    display: none;
+}
+.action-buttons,
+.action-bindings {
+    display: flex;
+    gap: 5px;
+    margin: 6px 0;
+    flex-wrap: wrap;
+}
+.action-buttons button {
+    touch-action: none;
+    user-select: none;
+}
+.action-bindings label {
+    display: grid;
+    gap: 2px;
+}
+@media (max-width: 620px) {
+    #game-controls {
+        max-width: calc(100% - 24px);
+    }
+    #toolbar {
+        flex-wrap: wrap;
+    }
+}
+
+#player:has(#toolbar[hidden]) #game-controls {
+    display: none;
+}

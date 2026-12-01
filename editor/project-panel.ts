@@ -1,3 +1,4 @@
+import { createLanternPassage } from './lantern-passage';
 import { icon } from './icons';
 import projectSchemaURL from './project.schema.json?url';
 import workspaceSchemaURL from './project-manifest.schema.json?url';
@@ -206,6 +207,7 @@ export class ProjectPanel {
         ${!stored ? '<div class="project-warning" role="status">Browser storage is unavailable. Export a project bundle to preserve this session.</div>' : ''}
         ${conflict ? `<div class="project-warning" role="alert"><strong>This project changed in another tab.</strong><span>Your local work is still here. Reload keeps unsaved work as a separate copy.</span><div><button data-project-action="reload" ${disabled}>Reload latest</button><button data-project-action="copy" ${disabled}>Save local copy</button></div></div>` : ''}
         <div class="project-create-row"><input name="newProjectName" aria-label="New project name" placeholder="New project name" maxlength="120"/><button class="primary" data-project-action="create" ${disabled}>${icon('plus')}Create project</button><button data-project-action="import" ${disabled}>${icon('import')}Import project</button></div>
+        <button data-project-action="lantern" ${disabled}>Create Lantern Passage game</button>
         <div class="project-browser-list">${projects.map(summary => `<article class="project-browser-row ${summary.id === project.id ? 'active' : ''}"><span class="project-folder">${icon('group')}</span><div><strong>${escape(summary.name)}</strong><span>${String(summary.sceneCount)} scenes · ${String(summary.assetCount)} assets · revision ${String(summary.revision)}${summary.id === project.id ? ' · OPEN' : ''}</span><small>${escape(new Date(summary.updatedAt).toLocaleString())}</small></div><button data-project-action="open" data-project-id="${summary.id}" ${disabled || (summary.id === project.id ? 'disabled' : '')} aria-label="Open project ${escape(summary.name)}">Open</button><button data-project-action="history" data-project-id="${summary.id}" ${disabled || (!stored ? 'disabled' : '')} aria-label="Recovery history ${escape(summary.name)}">${icon('undo')}</button><button data-project-action="delete" data-project-id="${summary.id}" ${disabled || (!stored ? 'disabled' : '')} aria-label="Delete project ${escape(summary.name)}">${icon('trash')}</button></article>`).join('')}</div>
         ${this.pendingDelete ? `<div class="project-delete-confirm" role="alert"><strong>Delete “${escape(this.pendingDelete.name)}” from this browser?</strong><span>This removes its stored revisions. Export a bundle first if you need a backup.</span><div><button data-project-action="cancel-delete">Keep project</button><button class="danger" data-project-action="confirm-delete" ${disabled}>Delete project permanently</button></div></div>` : ''}
         <section class="project-scenes"><div class="project-section-heading"><h3>Scenes in ${escape(project.name)}</h3><button data-project-action="new-scene" ${disabled}>${icon('plus')}New scene</button></div>${Object.entries(
@@ -252,6 +254,11 @@ export class ProjectPanel {
     ): Promise<void> {
         const controller = this.options.controller;
         switch (action) {
+            case 'lantern':
+                await controller.import(createLanternPassage());
+                if (this.isCurrentOperation(generation))
+                    this.recoveryId = this.options.getProject().id;
+                break;
             case 'create':
                 await controller.create(
                     createDefaultScene(),

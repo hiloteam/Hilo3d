@@ -252,6 +252,38 @@ describe('editor scene source', () => {
         ).toThrow('#RRGGBB');
     });
 
+    it('preserves local light settings and rejects invalid range, shadow flags and legacy input', () => {
+        const scene = createDefaultScene();
+        const lamp = getNode(scene, 'key-light');
+        const point = {
+            kind: 'point' as const,
+            color: '#ffeecc',
+            intensity: 12,
+            range: 6,
+            shadows: true
+        };
+        lamp.light = point;
+        expect(parseScene(serializeScene(scene))).toEqual(scene);
+        expect(() => parseScene(JSON.stringify({ ...scene, version: 2 }))).toThrow(
+            'scene version 3'
+        );
+        expect(() =>
+            parseEdited(next => {
+                getNode(next, 'key-light').light = { ...point, range: 0 };
+            })
+        ).toThrow('range');
+        const invalid = JSON.stringify(scene).replace('"shadows":true', '"shadows":1');
+        expect(() => parseScene(invalid)).toThrow('shadows');
+        const spot = { ...lamp.light, kind: 'spot' as const };
+        for (let i = 0; i < 9; i++)
+            scene.nodes[`spot-${String(i)}`] = {
+                ...structuredClone(lamp),
+                visible: false,
+                light: spot
+            };
+        expect(() => parseScene(JSON.stringify(scene))).toThrow('spot light limit');
+    });
+
     it('bounds shadowed directional lights before rendering, including hidden lights', () => {
         const scene = createDefaultScene();
         const key = getNode(scene, 'key-light');
