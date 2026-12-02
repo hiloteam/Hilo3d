@@ -125,6 +125,7 @@
     "player:build": "vite build --config vite.player.config.ts",
     "test:player": "playwright test --config playwright.player.config.ts",
     "test:surface:render": "vitest run --config vitest.surface-render.config.ts",
+    "lighting:bake": "jiti scripts/lighting/bake-cell-lighting.ts",
     "geometry:cook": "jiti scripts/geometry/cook-meshlet.ts",
     "geometry:fixture": "jiti scripts/geometry/build-meshlet-fixture.ts",
     "test:meshlets": "playwright test test/ui/meshlet-streaming.spec.ts --project=chromium",

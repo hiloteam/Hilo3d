@@ -53,6 +53,17 @@
       "additionalProperties": {
         "$ref": "#/$defs/node"
       }
+    },
+    "lightingCells": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 64,
+      "propertyNames": {
+        "$ref": "#/$defs/id"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/lightingCell"
+      }
     }
   },
   "$defs": {
@@ -637,6 +648,170 @@
         },
         "audio": {
           "$ref": "#/$defs/audio"
+        }
+      }
+    },
+    "lightingCell": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["min", "max", "sky", "nodes"],
+      "properties": {
+        "min": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": {
+            "type": "number",
+            "minimum": -10000,
+            "maximum": 10000
+          }
+        },
+        "max": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": {
+            "type": "number",
+            "minimum": -10000,
+            "maximum": 10000
+          }
+        },
+        "sky": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 16
+          }
+        },
+        "nodes": {
+          "type": "array",
+          "maxItems": 32,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/id"
+          }
+        },
+        "baked": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["key", "asset"],
+          "properties": {
+            "key": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "asset": {
+              "$ref": "#/$defs/bakedCell"
+            }
+          }
+        }
+      }
+    },
+    "bakedCell": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "id",
+        "min",
+        "max",
+        "dimensions",
+        "irradiance",
+        "visibility",
+        "lightmaps"
+      ],
+      "properties": {
+        "version": {
+          "const": 1
+        },
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "min": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": {
+            "type": "number",
+            "minimum": -1000000.0,
+            "maximum": 1000000.0
+          }
+        },
+        "max": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": {
+            "type": "number",
+            "minimum": -1000000.0,
+            "maximum": 1000000.0
+          }
+        },
+        "dimensions": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": {
+            "type": "integer",
+            "minimum": 2,
+            "maximum": 32
+          }
+        },
+        "irradiance": {
+          "type": "array",
+          "maxItems": 73728,
+          "items": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 65504
+          }
+        },
+        "visibility": {
+          "type": "array",
+          "maxItems": 24576,
+          "items": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 65504
+          }
+        },
+        "lightmaps": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "width", "height", "rgbd"],
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "width": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1024
+              },
+              "height": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1024
+              },
+              "rgbd": {
+                "type": "array",
+                "maxItems": 1048576,
+                "items": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 255
+                }
+              }
+            }
+          }
         }
       }
     }

@@ -1,3 +1,9 @@
+import { MAX_SCENE_LIGHTING_CELLS } from './cell-lighting-selection';
+import {
+    parseBakedCellLighting,
+    type BakedLightingVec3
+} from '../src/render/lighting/BakedCellLighting';
+import type { SceneLightingCell } from './cell-lighting';
 import { validateNodeComponents, validateSceneComponents, type NodeComponents } from './components';
 
 /** Editable vector components; positions use meters and rotations use degrees. */
@@ -57,6 +63,7 @@ export interface SceneDocument {
         background: string;
         ambientIntensity: number;
     };
+    lightingCells?: Record<string, SceneLightingCell>;
     materials: Record<string, SceneMaterial>;
     nodes: Record<string, SceneNode>;
 }
@@ -291,6 +298,75 @@ function node(value: unknown, path: string): SceneNode {
     return result;
 }
 
+function lightingVector(value: unknown, path: string, min: number, max: number): BakedLightingVec3 {
+    if (!Array.isArray(value) || value.length !== 3) invalid(path, 'expected an XYZ triple');
+    return [
+        number(value[0], path, min, max),
+        number(value[1], path, min, max),
+        number(value[2], path, min, max)
+    ];
+}
+
+function lightingCells(
+    value: unknown,
+    nodes: Record<string, SceneNode>
+): Record<string, SceneLightingCell> {
+    const entries = Object.entries(record(value, 'scene.lightingCells')).sort(([a], [b]) =>
+        a < b ? -1 : a > b ? 1 : 0
+    );
+    if (entries.length < 1 || entries.length > MAX_SCENE_LIGHTING_CELLS)
+        invalid('scene.lightingCells', 'expected between one and 64 lighting cells');
+    const cells: Record<string, SceneLightingCell> = {};
+    const used = new Set<string>();
+    for (const [id, item] of entries) {
+        const path = `scene.lightingCells.${identifier(id, 'lighting cell ID')}`;
+        const input = record(item, path);
+        fields(input, path, ['min', 'max', 'sky', 'nodes', 'baked']);
+        const min = lightingVector(input['min'], `${path}.min`, -10000, 10000);
+        const max = lightingVector(input['max'], `${path}.max`, -10000, 10000);
+        if (min.some((v, i) => v >= (max[i] ?? v)))
+            invalid(path, 'bounds must have positive extent on each axis');
+        const sky = lightingVector(input['sky'], `${path}.sky`, 0, 16);
+        const ids = input['nodes'];
+        if (!Array.isArray(ids) || ids.length > 32)
+            invalid(`${path}.nodes`, 'expected at most 32 static sources');
+        const sources = ids
+            .map((entry: unknown) => {
+                const source = identifier(entry, `${path}.nodes`);
+                const sourceNode = nodes[source];
+                if (
+                    !sourceNode ||
+                    !(
+                        sourceNode.geometry === 'cube' ||
+                        sourceNode.geometry === 'plane' ||
+                        sourceNode.light?.kind === 'point'
+                    )
+                )
+                    invalid(
+                        `${path}.nodes`,
+                        `expected a static cube, plane or point light: ${source}`
+                    );
+                if (used.has(source)) invalid(`${path}.nodes`, `duplicate cell source: ${source}`);
+                used.add(source);
+                return source;
+            })
+            .sort();
+        const cell: SceneLightingCell = { min, max, sky, nodes: sources };
+        if (input['baked'] !== undefined) {
+            const baked = record(input['baked'], `${path}.baked`);
+            fields(baked, `${path}.baked`, ['key', 'asset']);
+            const key = baked['key'];
+            if (typeof key !== 'string' || !/^[a-f0-9]{64}$/u.test(key))
+                invalid(`${path}.baked.key`, 'invalid bake key');
+            const asset = parseBakedCellLighting(baked['asset']);
+            if (asset.id !== id) invalid(`${path}.baked.asset`, 'baked cell ID mismatch');
+            cell.baked = { key, asset };
+        }
+        cells[id] = cell;
+    }
+    return cells;
+}
+
 function validate(value: unknown): SceneDocument {
     const input = record(value, 'scene');
     fields(input, 'scene', [
@@ -299,6 +375,7 @@ function validate(value: unknown): SceneDocument {
         'name',
         'units',
         'environment',
+        'lightingCells',
         'materials',
         'nodes'
     ]);
@@ -408,6 +485,11 @@ function validate(value: unknown): SceneDocument {
         materials,
         nodes
     };
+    if (input['lightingCells'] !== undefined) {
+        if (input['version'] !== 3)
+            invalid('scene.lightingCells', 'lighting cells require scene version 3');
+        result.lightingCells = lightingCells(input['lightingCells'], nodes);
+    }
     const canonical = JSON.stringify(result, null, 2);
     if (
         canonical.length + 1 > MAX_TEXT_BYTES ||

@@ -47,6 +47,7 @@ export const WEBGPU_UNIFORM_BLOCK_BINDINGS = Object.freeze({
     // Outside the built-in material sampler range, preserving every existing slot binding.
     ReflectionProbeBlock: binding(WEBGPU_BIND_GROUPS.MATERIAL, 64),
     DecalBlock: binding(WEBGPU_BIND_GROUPS.MATERIAL, 65),
+    BakedCellLightingBlock: binding(WEBGPU_BIND_GROUPS.MATERIAL, 66),
     ModelBlock: binding(WEBGPU_BIND_GROUPS.OBJECT, 0),
     GeometryBlock: binding(WEBGPU_BIND_GROUPS.OBJECT, 1),
     SkinningBlock: binding(WEBGPU_BIND_GROUPS.OBJECT, 2),

@@ -29,6 +29,8 @@ set、transform、encoding 与 channel
 mapping 在命中点求值。`Mesh.contributeToGlobalIllumination = false`
 显式排除烟雾等不参与实体射线传输的表面，其他资产仍按严格合同验证。材质/三角形/atlas 容量在初始化时由明确上限分配；提交失败不发布新探针或纹理 revision。
 
+分区烘焙漫反射场由共享 PBR 材质绑定，WebGL2 和 WebGPU 共用 std140 描述和 RGBA16F 探针图集。WebGPU 可在同一 Clustered 管线中用滚动 DDGI 更新局部区域。分区切换时只有有效 submission 才推进探针窗口与调度游标。[分区光照合同](./BAKED_CELL_LIGHTING.md)。
+
 ## 1. 一帧是怎样完成的
 
 `ClusteredForwardPlusPipelineFactory` 的 `GPUSceneBucket.meshlets`

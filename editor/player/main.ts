@@ -1,7 +1,12 @@
 import './style.css';
 import './quality';
 import packageJson from '../../package.json' with { type: 'json' };
-import { openPlayerDeployment, type PlayerDeployment } from '../player-content';
+import {
+    openPlayerDeployment,
+    type PlayerDeployment,
+    type PlayerLightingDetail
+} from '../player-content';
+import { PlayerCellResidency } from '../player-cell-residency';
 import { PlayerSceneStaging } from '../player-scene-staging';
 import { PlayerProgress } from '../player-progress';
 import type { PlayerManifest } from '../player-manifest';
@@ -38,6 +43,36 @@ let progress: PlayerProgress | undefined;
 let manifest: PlayerManifest;
 let viewport: EditorViewport | undefined;
 let playback: ViewportPlayback | undefined;
+let lightingDetails: readonly PlayerLightingDetail[] = [];
+const cellResidency = new PlayerCellResidency((state, failure) => {
+    if (state) root.dataset['lighting'] = state;
+    else delete root.dataset['lighting'];
+    if (failure) root.dataset['lightingError'] = failure;
+    else delete root.dataset['lightingError'];
+});
+
+function refineLighting(): void {
+    const scene = project.scenes[project.activeSceneId];
+    if (!viewport || !scene) return;
+    const coarse = new Map(
+        Object.entries(scene.lightingCells ?? {}).map(([id, cell]) => [id, cell.baked])
+    );
+    cellResidency.install(lightingDetails, (id, asset) => {
+        const cell = scene.lightingCells?.[id];
+        const original = coarse.get(id);
+        if (!cell || !original) throw new Error('Player lighting source changed');
+        const previous = cell.baked;
+        cell.baked = asset ? { key: original.key, asset } : original;
+        try {
+            if (!destroyed && scene === project.scenes[project.activeSceneId])
+                viewport?.refreshBakedLighting(scene);
+        } catch (cause) {
+            cell.baked = previous ?? original;
+            throw cause;
+        }
+    });
+    cellResidency.select(viewport.activeLightingCells);
+}
 let controller: PlayController | undefined;
 let pendingAudio: ComponentAudioSession | null = null;
 let destroyed = false;
@@ -161,7 +196,7 @@ async function changeScene(
 ): Promise<void> {
     if (!controller || !staging || switching || destroyed) return;
     if (!deployment.sceneNames.has(id)) throw new Error('Unknown Player scene');
-    const previous = { authored, manifest };
+    const previous = { authored, manifest, lightingDetails };
     const wasPlaying = controller.playbackRequested;
     switching = true;
     start.disabled = true;
@@ -171,7 +206,7 @@ async function changeScene(
     try {
         const next =
             id === authored.activeSceneId
-                ? { project: authored, manifest }
+                ? { project: authored, manifest, lightingDetails }
                 : await staging.acquire(id, authored);
         if (id === authored.activeSceneId) staging.cancel();
         loading.signal.throwIfAborted();
@@ -179,11 +214,14 @@ async function changeScene(
         await controller.dispose();
         loading.signal.throwIfAborted();
         playback = undefined;
+        cellResidency.reset();
         replaced = true;
         authored = next.project;
         manifest = next.manifest;
+        lightingDetails = next.lightingDetails ?? [];
         project = mode === 'restart' ? authored : restoredProject(authored);
         await prepareScene(true);
+        refineLighting();
         if (progress) {
             try {
                 if (mode === 'restart') progress.resetScene(id);
@@ -201,7 +239,9 @@ async function changeScene(
             authored = previous.authored;
             project = restoredProject(previous.authored);
             manifest = previous.manifest;
+            lightingDetails = previous.lightingDetails;
             await prepareScene(true);
+            refineLighting();
         }
         if (wasPlaying && !loading.signal.aborted && !suspended && controller.state === 'paused')
             await controller.play();
@@ -324,6 +364,7 @@ window.addEventListener('pagehide', event => {
     if (event.persisted) return;
     destroyed = true;
     loading.abort();
+    cellResidency.reset();
     staging?.cancel();
     const current = viewport;
     void Promise.all([controller?.dispose(), pendingAudio?.stop()])
@@ -358,6 +399,7 @@ async function boot(): Promise<void> {
     authored = initial.project;
     project = restoredProject(authored);
     manifest = initial.manifest;
+    lightingDetails = initial.lightingDetails ?? [];
     loading.signal.throwIfAborted();
     document.title = manifest.title;
     element('title').textContent = manifest.title;
@@ -379,7 +421,11 @@ async function boot(): Promise<void> {
         viewport.destroy();
         return;
     }
+    viewport.onLightingDemand = ids => {
+        cellResidency.select(ids);
+    };
     await prepareScene(true);
+    refineLighting();
     try {
         progress?.enter(initialSceneId);
     } catch (cause) {
@@ -390,6 +436,8 @@ async function boot(): Promise<void> {
         getProject: () => project,
         getClipId: () => manifest.clips[project.activeSceneId] ?? null,
         beforeStart: async signal => {
+            // Scene assets are the startup dependency. The previous display submission can finish
+            // independently while the script sandbox and components initialize.
             await prepareScene();
             signal.throwIfAborted();
         },
@@ -409,6 +457,7 @@ async function boot(): Promise<void> {
             }
         },
         onState: (state, time) => {
+            viewport?.setPlaybackStarting(state === 'starting');
             if (state === 'starting' && (suspended || document.hidden)) controller?.pause();
             root.dataset['state'] = state;
             root.dataset['time'] = time.toFixed(4);
@@ -460,6 +509,7 @@ async function boot(): Promise<void> {
     }
 }
 void boot().catch(async (cause: unknown) => {
+    cellResidency.reset();
     viewport?.stopRendering();
     await controller?.dispose();
     await pendingAudio?.stop();

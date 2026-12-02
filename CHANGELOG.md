@@ -2,6 +2,11 @@
 
 ### Rendering
 
+- Bake static diffuse lightmaps and visibility-aware probe fields with incremental cell
+  dependencies. Author and inspect them in Studio, stream coarse-to-fine lighting in exported
+  Players, and select a rolling WebGPU DDGI window with bounded updates for moving lights and
+  geometry.
+
 - Reuse empty addon-participant discovery during Clustered recording for fully visited GPU Scene
   views, preserving live view and hook behavior for mixed content.
 

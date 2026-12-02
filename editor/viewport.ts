@@ -1,6 +1,18 @@
+import { lightingProbeLines, sameProbeContent } from './viewport-cell-lighting';
 import * as H from '../src/Hilo3d';
+import { selectSceneLightingCells } from './cell-lighting-selection';
+import type {
+    BakedLightingVec3,
+    BakedCellLighting,
+    BakedCellLightmap
+} from '../src/render/lighting/BakedCellLighting';
+import { BakedLightingField } from '../src/render/lighting/BakedLightingField';
 import type { PennantComparison, PennantMode } from './character-deformation';
-import { viewportQualityOptions, type ViewportQuality } from './render-quality';
+import {
+    viewportQualityOptions,
+    updateViewportProbeWindow,
+    type ViewportQuality
+} from './render-quality';
 import {
     createTestFrameControl,
     type TestFrameControl
@@ -219,6 +231,64 @@ export class EditorViewport {
     private readonly nodes = new Map<string, RuntimeNode>();
     private readonly meshIds = new Map<H.Mesh, string>();
     private readonly materials = new Map<string, H.PBRMaterial>();
+    private bakedLighting: BakedLightingField | null = null;
+    private residentLightingAssets: readonly BakedCellLighting[] = [];
+    private residentLightingIds: readonly string[] = [];
+    private lastLightingView: BakedLightingVec3 | null = null;
+    private lightingPreviewEnabled = false;
+    private lightingOverlay: H.Node | null = null;
+    onLightingDemand?: (ids: readonly string[]) => void;
+
+    get activeLightingCells(): readonly string[] {
+        return this.residentLightingIds;
+    }
+
+    getLightingViewPosition(): BakedLightingVec3 {
+        const matrix = (this.stage.camera ?? this.camera).getConcatenatedMatrix().elements;
+        return [matrix[12], matrix[13], matrix[14]];
+    }
+
+    setLightingProbePreview(enabled: boolean): void {
+        this.lightingPreviewEnabled = enabled && this.options.mode !== 'player';
+        this.drawLightingOverlay();
+    }
+
+    private drawLightingOverlay(): void {
+        this.lightingOverlay?.removeFromParent().destroy(this.stage.renderer);
+        this.lightingOverlay = null;
+        if (!this.lightingPreviewEnabled || !this.sceneDocument) return;
+        const root = new H.Node({ name: 'Baked cell probe preview' });
+        for (const id of this.residentLightingIds) {
+            const asset = this.sceneDocument.lightingCells?.[id]?.baked?.asset;
+            if (!asset) continue;
+            root.addChild(
+                lineMesh(
+                    lightingProbeLines(asset),
+                    id === this.residentLightingIds[0] ? '#dba443' : '#49b5ac',
+                    true
+                )
+            );
+        }
+        this.helpers.addChild(root);
+        this.lightingOverlay = root;
+    }
+
+    private updateLightingDemand(): void {
+        const scene = this.sceneDocument;
+        if (!scene?.lightingCells) return;
+        const position = this.getLightingViewPosition();
+        if (this.lastLightingView && position.every((v, i) => v === this.lastLightingView?.[i]))
+            return;
+        this.lastLightingView = position;
+        const ids = selectSceneLightingCells(scene.lightingCells, position);
+        if (
+            ids.length === this.residentLightingIds.length &&
+            ids.every((id, i) => id === this.residentLightingIds[i])
+        )
+            return;
+        this.refreshBakedLighting(scene);
+    }
+    private lightmaps = new Map<string, { map: BakedCellLightmap; texture: H.DataTexture }>();
     private readonly materialKeys = new Map<string, string>();
     private readonly assetRuntime: EditorAssetRuntime;
     private readonly textureLeases = new Map<string, TextureLease>();
@@ -227,12 +297,9 @@ export class EditorViewport {
     private readonly modelAnimations = new Set<H.Animation>();
     private viewedCamera: string | null = null;
     private focusedRadius: number | null = null;
-    private readonly geometries = createEditorGeometries();
-    private readonly fallbackMaterial = new H.PBRMaterial({
-        baseColor: color('#a6a6ab'),
-        metallic: 0,
-        roughness: 0.7
-    });
+    private cellFrame: Promise<void> | null = null;
+    private startingCellPlayback = false;
+    private readonly windowOrigin = new H.Vector3(Infinity, Infinity, Infinity);
     private readonly resizeObserver: ResizeObserver;
     private readonly testCapture: TestFrameControl | null;
     private selectedId: string | null = null;
@@ -285,6 +352,17 @@ export class EditorViewport {
                       mode,
                       query.get('poseView') === 'motion'
                   );
+        const geometries = createEditorGeometries();
+        const fallback = new H.PBRMaterial({
+            baseColor: color('#a6a6ab'),
+            metallic: 0,
+            roughness: 0.7
+        });
+        const quality = viewportQualityOptions(
+            options.quality ?? query.get('quality'),
+            { geometry: geometries.cube, material: fallback },
+            comparison
+        );
         const stage = await H.Stage.create({
             container,
             camera,
@@ -292,7 +370,7 @@ export class EditorViewport {
             width,
             height,
             pixelRatio: Math.min(window.devicePixelRatio || 1, 2),
-            ...viewportQualityOptions(options.quality ?? query.get('quality'), comparison),
+            ...quality,
             useInstanced: true,
             clearColor: color('#292b30')
         });
@@ -305,6 +383,11 @@ export class EditorViewport {
                 onError,
                 onTransform,
                 options,
+                geometries,
+                fallback,
+                quality.renderPipeline instanceof H.ClusteredForwardPlusPipelineFactory
+                    ? quality.renderPipeline
+                    : null,
                 comparison
             );
         } catch (cause) {
@@ -322,6 +405,9 @@ export class EditorViewport {
         private readonly onError: (message: string) => void,
         private readonly onTransform: ((gesture: TransformGesture) => void) | undefined,
         private readonly options: EditorViewportOptions,
+        private readonly geometries: Record<Primitive, H.Geometry>,
+        private readonly fallbackMaterial: H.PBRMaterial,
+        private readonly cellGI: H.ClusteredForwardPlusPipelineFactory | null,
         private readonly comparison?: PennantComparison
     ) {
         this.backend = stage.renderer.backend;
@@ -500,6 +586,7 @@ export class EditorViewport {
                 node.type === 'model' && node.asset ? [node.asset] : []
             )
         ]);
+        if (this.sceneDocument !== scene) this.cellGI?.resetDynamicGlobalIlluminationHistory();
         this.sceneDocument = scene;
         this.stage.renderer.clearColor = color(scene.environment.background);
         this.ambient.amount = scene.environment.ambientIntensity;
@@ -514,9 +601,9 @@ export class EditorViewport {
                 this.modelBindings.delete(id);
             }
         }
+        this.syncBakedField(scene);
         this.syncTextureLeases(scene);
-        for (const [id, descriptor] of Object.entries(scene.materials))
-            this.updateMaterial(id, descriptor);
+        this.syncSceneMaterials(scene);
         // Detach first so deleting or changing a parent cannot destroy surviving children.
         for (const runtime of this.nodes.values()) runtime.node.removeFromParent();
         for (const [id, runtime] of this.nodes) {
@@ -544,7 +631,11 @@ export class EditorViewport {
             if (node instanceof H.Mesh) {
                 node.geometry = this.geometries[descriptor.geometry ?? 'cube'];
                 node.material =
-                    this.materials.get(descriptor.material ?? '') ?? this.fallbackMaterial;
+                    this.materials.get(
+                        this.lightmaps.has(id) && scene.nodes[id]?.geometry === 'plane'
+                            ? `chart/${id}`
+                            : (descriptor.material ?? '')
+                    ) ?? this.fallbackMaterial;
                 this.meshIds.set(node, id);
             } else if (node instanceof H.Light) {
                 node.color.copy(color(descriptor.light?.color ?? '#ffffff'));
@@ -577,12 +668,6 @@ export class EditorViewport {
                 ? this.nodes.get(descriptor.parent)?.node
                 : this.sceneRoot;
             if (node) (parent ?? this.sceneRoot).addChild(node);
-        }
-        for (const id of this.materials.keys()) {
-            if (!(id in scene.materials)) {
-                this.materials.delete(id);
-                this.materialKeys.delete(id);
-            }
         }
         this.syncModels(scene);
         if (this.comparison)
@@ -689,6 +774,7 @@ export class EditorViewport {
         this.gizmo?.cancel();
         this.viewedCamera = id;
         this.stage.camera = node;
+        this.updateLightingDemand();
         node.aspect = this.stage.width / this.stage.height;
         this.syncShadowClipRange();
         this.updateInteraction();
@@ -739,17 +825,125 @@ export class EditorViewport {
         }
     }
 
-    private updateMaterial(id: string, descriptor: SceneMaterial): void {
+    /** Replace only portable lighting bindings while the simulation and its transforms keep running. */
+    refreshBakedLighting(scene: SceneDocument): void {
+        if (this.destroyed || scene !== this.sceneDocument) return;
+        this.syncBakedField(scene);
+        this.syncSceneMaterials(scene);
+        for (const [id, entry] of Object.entries(scene.nodes)) {
+            const node = this.nodes.get(id)?.node;
+            if (node instanceof H.Mesh)
+                node.material =
+                    this.materials.get(
+                        this.lightmaps.has(id) && scene.nodes[id]?.geometry === 'plane'
+                            ? `chart/${id}`
+                            : (entry.material ?? '')
+                    ) ?? this.fallbackMaterial;
+        }
+        for (const [id, binding] of this.modelBindings) this.updateModelMaterial(id, binding);
+    }
+
+    private syncBakedField(scene: SceneDocument): void {
+        const position = this.getLightingViewPosition();
+        this.lastLightingView = position;
+        const cells = scene.lightingCells ?? {};
+        const ids = selectSceneLightingCells(cells, position);
+        const changed =
+            ids.length !== this.residentLightingIds.length ||
+            ids.some((id, i) => id !== this.residentLightingIds[i]);
+        this.residentLightingIds = ids;
+        // History cloning can create equivalent assets on each authoring edit. Compare only
+        // replacement content. Camera movement and reordered cells retain the original GPU resources.
+        const assets = ids.flatMap(id => {
+            const asset = cells[id]?.baked?.asset;
+            if (!asset) return [];
+            const previous = this.residentLightingAssets.find(entry => entry.id === id);
+            return [previous && sameProbeContent(previous, asset) ? previous : asset];
+        });
+        const redraw =
+            assets.length !== this.residentLightingAssets.length ||
+            assets.some((asset, i) => asset !== this.residentLightingAssets[i]);
+        if (assets.length) {
+            this.bakedLighting ??= new BakedLightingField();
+            this.bakedLighting.setCells(assets);
+        } else {
+            this.bakedLighting?.destroy();
+            this.bakedLighting = null;
+        }
+        const charts: typeof this.lightmaps = new Map();
+        for (const asset of assets) {
+            const owner = cells[asset.id];
+            for (const map of asset.lightmaps) {
+                // A source edit can retain old bake data until an explicit rebake.
+                if (!owner?.nodes.includes(map.id) || scene.nodes[map.id]?.geometry !== 'plane')
+                    continue;
+                const previous = this.lightmaps.get(map.id);
+                const chart =
+                    previous?.map === map
+                        ? previous
+                        : {
+                              map,
+                              texture: new H.DataTexture({
+                                  image: new Uint8Array(map.rgbd),
+                                  width: map.width,
+                                  height: map.height,
+                                  type: H.constants.UNSIGNED_BYTE,
+                                  format: H.constants.RGBA,
+                                  internalFormat: H.constants.RGBA8,
+                                  minFilter: H.constants.LINEAR,
+                                  magFilter: H.constants.LINEAR
+                              })
+                          };
+                charts.set(map.id, chart);
+            }
+        }
+        for (const [id, chart] of this.lightmaps)
+            if (charts.get(id) !== chart) chart.texture.destroy();
+        this.lightmaps = charts;
+        this.residentLightingAssets = assets;
+        if (redraw) this.drawLightingOverlay();
+        if (changed) this.onLightingDemand?.(ids);
+    }
+
+    private syncSceneMaterials(scene: SceneDocument): void {
+        const current = new Set<string>();
+        for (const [id, descriptor] of Object.entries(scene.materials)) {
+            current.add(id);
+            this.updateMaterial(id, descriptor);
+        }
+        for (const [id, { texture }] of this.lightmaps) {
+            const descriptor = scene.materials[scene.nodes[id]?.material ?? ''];
+            if (!descriptor) continue;
+            current.add(`chart/${id}`);
+            this.updateMaterial(`chart/${id}`, descriptor, texture);
+        }
+        for (const id of this.materials.keys())
+            if (!current.has(id)) {
+                this.materials.delete(id);
+                this.materialKeys.delete(id);
+            }
+    }
+
+    private updateMaterial(id: string, descriptor: SceneMaterial, lightMap?: H.DataTexture): void {
         const texture = (asset: string | undefined): H.Texture | undefined =>
             asset ? this.textureLeases.get(asset)?.texture : undefined;
         const base = texture(descriptor.baseColorTexture);
         const normal = texture(descriptor.normalTexture);
         const combined = texture(descriptor.metallicRoughnessTexture);
         const emission = texture(descriptor.emissiveTexture);
-        const key = [base?.id, normal?.id, combined?.id, emission?.id].join('|');
+        const key = [
+            base?.id,
+            normal?.id,
+            combined?.id,
+            emission?.id,
+            lightMap?.id,
+            Boolean(this.bakedLighting)
+        ].join('|');
         let material = this.materials.get(id);
         if (!material || this.materialKeys.get(id) !== key) {
             material = new H.PBRMaterial({
+                ...(this.bakedLighting ? { bakedLighting: this.bakedLighting } : {}),
+                ...(lightMap ? { lightMap: { texture: lightMap, encoding: 'linear' } } : {}),
                 baseColor: color(descriptor.color),
                 metallic: descriptor.metallic,
                 roughness: descriptor.roughness,
@@ -975,6 +1169,11 @@ export class EditorViewport {
         if (captureWindow.__HILO3D_TEST_CAPTURE__ === this.testCapture)
             delete captureWindow.__HILO3D_TEST_CAPTURE__;
         this.queuedScene = null;
+        this.sceneDocument = null;
+        this.residentLightingAssets = [];
+        this.residentLightingIds = [];
+        this.lightingOverlay = null;
+        delete this.onLightingDemand;
         this.controls.dispose();
         this.resizeObserver.disconnect();
         this.picker.destroy();
@@ -996,6 +1195,10 @@ export class EditorViewport {
             for (const lease of this.textureLeases.values()) lease.release();
             this.textureLeases.clear();
             this.assetRuntime.destroy();
+            for (const { texture } of this.lightmaps.values()) texture.destroy();
+            this.lightmaps.clear();
+            this.bakedLighting?.destroy();
+            this.bakedLighting = null;
             try {
                 this.stage.destroy();
             } catch (cause) {
@@ -1120,8 +1323,63 @@ export class EditorViewport {
         );
     }
 
+    private updateProbeWindow(): void {
+        if (!this.cellGI) return;
+        const [primary, neighbor] = this.activeLightingCells;
+        const cells = this.sceneDocument?.lightingCells;
+        const first = primary === undefined ? undefined : cells?.[primary];
+        const next = neighbor === undefined ? undefined : cells?.[neighbor];
+        const position = (cells && this.lastLightingView) ?? this.getLightingViewPosition();
+        const center = (axis: 0 | 1 | 2): number => {
+            if (!first) return position[axis];
+            const left = (first.min[axis] + first.max[axis]) / 2;
+            if (!next) return left;
+            const right = (next.min[axis] + next.max[axis]) / 2;
+            return Math.min(Math.max(left, right), Math.max(Math.min(left, right), position[axis]));
+        };
+        updateViewportProbeWindow(this.cellGI, this.windowOrigin, center(0), center(1), center(2));
+    }
+
+    /** Give Player script/component initialization the renderer thread while the last cell-GI frame drains. */
+    setPlaybackStarting(starting: boolean): void {
+        this.startingCellPlayback = starting && this.cellGI !== null;
+    }
+
+    private reportFrameFailure(cause: unknown): void {
+        this.ticker.stop();
+        // Native loss can throw before the public loss event reaches its microtask.
+        queueMicrotask(() => {
+            if (this.destroyed || this.recovering || !this.stage.renderer.isReady) return;
+            this.failed = true;
+            this.onError(message(cause));
+        });
+    }
+
+    private trackCellSubmission(): void {
+        const frame = this.stage.renderer.waitForIdle();
+        this.cellFrame = frame;
+        void frame.then(
+            () => {
+                if (this.cellFrame === frame) this.cellFrame = null;
+            },
+            (cause: unknown) => {
+                if (this.cellFrame !== frame) return;
+                this.cellFrame = null;
+                this.reportFrameFailure(cause);
+            }
+        );
+    }
+
     private readonly tick = (deltaTime: number): void => {
-        if (this.destroyed || this.failed || this.recovering || this.suspended || this.pendingPick)
+        if (
+            this.destroyed ||
+            this.failed ||
+            this.recovering ||
+            this.suspended ||
+            this.pendingPick ||
+            this.startingCellPlayback ||
+            this.cellFrame
+        )
             return;
         try {
             if (this.preview) {
@@ -1140,16 +1398,13 @@ export class EditorViewport {
                     target
                 );
             }
+            this.updateLightingDemand();
+            this.updateProbeWindow();
             this.stage.tick(deltaTime);
+            if (this.cellGI) this.trackCellSubmission();
             this.gizmo?.update();
         } catch (cause) {
-            this.ticker.stop();
-            // Native context loss can throw before the public loss event reaches its microtask.
-            queueMicrotask(() => {
-                if (this.destroyed || this.recovering || !this.stage.renderer.isReady) return;
-                this.failed = true;
-                this.onError(message(cause));
-            });
+            this.reportFrameFailure(cause);
         }
     };
 
@@ -1260,6 +1515,7 @@ export class EditorViewport {
     private readonly handleDeviceLost = (): void => {
         if (this.destroyed) return;
         this.recovering = true;
+        this.cellFrame = null;
         this.ticker.stop();
         this.gizmo?.cancel();
         this.updateInteraction();

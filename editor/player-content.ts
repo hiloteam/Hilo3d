@@ -1,3 +1,9 @@
+import { MAX_SCENE_LIGHTING_CELLS } from './cell-lighting-selection';
+import {
+    parseBakedCellLighting,
+    type BakedCellLighting
+} from '../src/render/lighting/BakedCellLighting';
+import type { SceneLightingCell } from './cell-lighting';
 import {
     assetBytes,
     assetHash,
@@ -22,7 +28,12 @@ interface ContentFile {
 interface SceneEntry extends ContentFile {
     name: string;
 }
+export interface PlayerLightingDetail {
+    readonly cellId: string;
+    load(signal: AbortSignal): Promise<BakedCellLighting>;
+}
 interface PlayerScene {
+    lightingDetails?: readonly PlayerLightingDetail[];
     project: ProjectDocument;
     manifest: PlayerManifest;
 }
@@ -40,6 +51,21 @@ function resourcePath(hash: string): string {
 }
 function json(value: unknown): Uint8Array<ArrayBuffer> {
     return encoder.encode(JSON.stringify(value));
+}
+
+/** Preserve the eight exact corner probes for startup, even if the detail file never arrives. */
+function coarseLighting(asset: BakedCellLighting): BakedCellLighting {
+    const [nx, ny, nz] = asset.dimensions;
+    const irradiance: number[] = [];
+    const visibility: number[] = [];
+    for (const z of [0, nz - 1])
+        for (const y of [0, ny - 1])
+            for (const x of [0, nx - 1]) {
+                const index = x + nx * (y + ny * z);
+                irradiance.push(...asset.irradiance.slice(index * 18, (index + 1) * 18));
+                visibility.push(...asset.visibility.slice(index * 6, (index + 1) * 6));
+            }
+    return { ...asset, dimensions: [2, 2, 2], irradiance, visibility, lightmaps: [] };
 }
 
 /** Cook one dependency closure per playable scene. Prefab instances already have concrete nodes. */
@@ -96,18 +122,32 @@ export function packPlayerContent(
         );
         const camera = settings.cameras[id];
         const clip = settings.clips[id];
+        const lightingFiles: Record<string, ContentFile> = {};
+        const lightingCells: Record<string, SceneLightingCell> = {};
+        for (const [cellId, cell] of Object.entries(scene.lightingCells ?? {})) {
+            if (cell.baked) {
+                const bytes = json(cell.baked.asset);
+                if (bytes.length > 2 * MiB) throw new Error('Player lighting detail exceeds 2 MiB');
+                lightingFiles[cellId] = put(bytes);
+                lightingCells[cellId] = {
+                    ...cell,
+                    baked: { key: cell.baked.key, asset: coarseLighting(cell.baked.asset) }
+                };
+            } else lightingCells[cellId] = cell;
+        }
         const content = put(
             json({
                 project: {
                     ...project,
                     activeSceneId: id,
-                    scenes: { [id]: scene },
+                    scenes: { [id]: scene.lightingCells ? { ...scene, lightingCells } : scene },
                     assets,
                     scripts,
                     clips,
                     prefabs: {},
                     instances: {}
                 },
+                ...(Object.keys(lightingFiles).length ? { lightingFiles } : {}),
                 settings: {
                     ...settings,
                     startSceneId: id,
@@ -324,7 +364,33 @@ export async function openPlayerDeployment(
                 throw new Error('Player scene settings differ from deployment');
             await validateProjectAssetDecoding(project.assets);
             currentSignal.throwIfAborted();
-            return { project, manifest };
+            const detailEntries = Object.entries(record(data['lightingFiles'] ?? {}));
+            if (detailEntries.length > MAX_SCENE_LIGHTING_CELLS)
+                throw new Error('Player lighting dependency limit exceeded');
+            const lightingDetails: PlayerLightingDetail[] = detailEntries.map(([cellId, ref]) => {
+                const coarse = project.scenes[id]?.lightingCells?.[cellId]?.baked?.asset;
+                if (!stableId(cellId) || !coarse)
+                    throw new Error('Unknown Player lighting dependency');
+                const file = reference(ref, 2 * MiB);
+                return {
+                    cellId,
+                    async load(detailSignal) {
+                        const source = await readContent(base, file, detailSignal);
+                        const detail = parseBakedCellLighting(
+                            JSON.parse(decoder.decode(source)) as unknown
+                        );
+                        if (
+                            detail.id !== cellId ||
+                            detail.min.some((v, i) => v !== coarse.min[i]) ||
+                            detail.max.some((v, i) => v !== coarse.max[i])
+                        )
+                            throw new Error('Player lighting detail identity mismatch');
+                        detailSignal.throwIfAborted();
+                        return detail;
+                    }
+                };
+            });
+            return { project, manifest, ...(lightingDetails.length ? { lightingDetails } : {}) };
         }
     };
 }

@@ -3,6 +3,7 @@ import * as H from '../../src/Hilo3d';
 import { importAsset } from '../../editor/assets';
 import { createDefaultScene, type SceneDocument, type SceneNode } from '../../editor/scene';
 import { EditorViewport } from '../../editor/viewport';
+import { ScriptRuntime } from '../../editor/script-runtime';
 import { createLanternPassage } from '../../editor/lantern-passage';
 import type { PennantMode } from '../../editor/character-deformation';
 import type { ViewportQuality } from '../../editor/render-quality';
@@ -121,6 +122,68 @@ function animatedModel(): File {
 }
 
 describe('standalone Player uses the shared viewport', () => {
+    it('keeps one cell-GI submission in flight and yields the renderer thread during script startup', async () => {
+        const { view, errors } = await create('webgpu', 'cell-gi');
+        const project = createLanternPassage();
+        const scene = project.scenes[project.activeSceneId];
+        if (!scene) throw new Error('Missing gatehouse');
+        const placement = vi.spyOn(
+            H.ClusteredForwardPlusPipelineFactory.prototype,
+            'setDynamicGlobalIlluminationOrigin'
+        );
+        view.setScene(scene);
+        view.setCamera('camera');
+        const renderer = view.runtimeStage.renderer;
+        const waitForGPU = renderer.waitForIdle.bind(renderer);
+        let release = (): void => undefined;
+        const held = new Promise<void>(resolve => {
+            release = resolve;
+        });
+        const ticks = vi.spyOn(view.runtimeStage, 'tick');
+        const firstFence = vi.spyOn(renderer, 'waitForIdle').mockImplementationOnce(async () => {
+            await waitForGPU();
+            await held;
+        });
+        const nextFrame = (): Promise<void> =>
+            new Promise(resolve => {
+                requestAnimationFrame(() => {
+                    resolve();
+                });
+            });
+        try {
+            view.startRendering();
+            await expect.poll(() => firstFence.mock.calls.length).toBe(1);
+            // The authored side camera is centered on two adjacent cells. Its gate at X=.85
+            // stays inside the five-probe window, which extends from X=-2.5 to X=2.5.
+            expect(placement.mock.calls.at(-1)?.[0].x).toBe(-2.5);
+            expect(view.activeLightingCells).toEqual(['entry', 'exit']);
+            await nextFrame();
+            await nextFrame();
+            expect(ticks).toHaveBeenCalledTimes(1);
+            view.setPlaybackStarting(true);
+            const script = new ScriptRuntime();
+            try {
+                // Initialize actual authored scripts while the outstanding GPU fence is still held.
+                await script.start(scene, project.scripts);
+                expect(ticks).toHaveBeenCalledTimes(1);
+            } finally {
+                script.dispose();
+            }
+            release();
+            await waitForGPU();
+            await nextFrame();
+            await nextFrame();
+            expect(ticks).toHaveBeenCalledTimes(1);
+            view.setPlaybackStarting(false);
+            await expect.poll(() => ticks.mock.calls.length).toBeGreaterThan(1);
+            expect(errors).toEqual([]);
+        } finally {
+            release();
+            view.stopRendering();
+            await waitForGPU();
+        }
+    }, 30_000);
+
     for (const backend of ['webgl2', 'webgpu'] as const) {
         it(`renders authored camera motion without editor helpers through ${backend}`, async () => {
             const { view, errors, container } = await create(backend);

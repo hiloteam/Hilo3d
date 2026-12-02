@@ -8,6 +8,24 @@ import * as util from './utils/util';
 
 export { GLTFExtensions, util };
 
+export { BakedLightingField } from './render/lighting/BakedLightingField';
+export {
+    parseBakedCellLighting,
+    sampleBakedCellLighting,
+    type BakedCellLighting,
+    type BakedCellLightmap,
+    type BakedLightingVec3
+} from './render/lighting/BakedCellLighting';
+export {
+    bakeCellLightingWorld,
+    parseCellLightingBakeInput,
+    type CellLightingBakeInput,
+    type CellLightingBakeRecord,
+    type CellLightingPointLight,
+    type CellLightingSurface,
+    type CellLightingTriangle
+} from './render/lighting/BakeCellLighting';
+
 export {
     type DispatchEvent,
     EventDispatcher,

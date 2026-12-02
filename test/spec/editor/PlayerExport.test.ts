@@ -1,3 +1,4 @@
+import { rebakeSceneLighting } from '../../../editor/cell-lighting';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createClip } from '../../../editor/animation';
 import { assetHash, importAsset } from '../../../editor/assets';
@@ -255,6 +256,86 @@ describe('standalone Player export', () => {
         expect(fetcher.mock.calls).toHaveLength(1 + fixture.files.size);
         expect(progress.at(-1)).toBe('Creating website ZIP…');
         expect(serializeProject(project)).toBe(serializeProject(valid));
+    });
+
+    it('recooks edited lighting for both published archives without modifying the authoring snapshot', async () => {
+        const scene = createDefaultScene();
+        scene.lightingCells = {
+            court: {
+                min: [-3, 0, -3],
+                max: [3, 3, 3],
+                sky: [0.1, 0.15, 0.2],
+                nodes: ['ground']
+            }
+        };
+        rebakeSceneLighting(scene);
+        const cell = scene.lightingCells['court'];
+        if (!cell?.baked) throw new Error('Missing initial lighting');
+        cell.sky = [0.6, 0.1, 0.2];
+        const prior = cell.baked.key;
+        const project = createProject(scene);
+        const before = serializeProject(project);
+        serve(templateFixture());
+        const zip = await exportPlayerArchive(
+            project,
+            createPlayerManifest(project, version),
+            base
+        );
+        const files = await entries(zip);
+        const editable = files.get('project.zip');
+        if (!editable) throw new Error('Missing editable project');
+        const restored = await importProjectArchive(new Blob([editable]));
+        const expected = restored.scenes[project.activeSceneId]?.lightingCells?.['court']?.baked;
+        expect(expected?.key).toMatch(/^[a-f0-9]{64}$/u);
+        expect(expected?.key).not.toBe(prior);
+        const fixture = templateFixture();
+        fixture.files = files;
+        serve(fixture);
+        const signal = new AbortController().signal;
+        const deployment = await openPlayerDeployment(base, version, signal);
+        const initial = await deployment.loadScene(project.activeSceneId, signal);
+        const detail = initial.lightingDetails?.[0];
+        expect(await detail?.load(signal)).toEqual(expected?.asset);
+        expect(serializeProject(project)).toBe(before);
+    });
+
+    it('starts from coarse irradiance, verifies separately stored detail and retains coarse data on failure', async () => {
+        const scene = createDefaultScene();
+        scene.lightingCells = {
+            court: {
+                min: [-3, 0, -3],
+                max: [3, 3, 3],
+                sky: [0.1, 0.3, 0.5],
+                nodes: ['ground', 'small-block']
+            }
+        };
+        rebakeSceneLighting(scene);
+        const project = createProject(scene);
+        const files = new Map<string, Uint8Array<ArrayBuffer>>();
+        packPlayerContent(files, project, createPlayerManifest(project, version));
+        const fixture = templateFixture();
+        fixture.files = files;
+        const fetcher = serve(fixture);
+        const signal = new AbortController().signal;
+        const deployment = await openPlayerDeployment(base, version, signal);
+        const initial = await deployment.loadScene(project.activeSceneId, signal);
+        const coarse =
+            initial.project.scenes[project.activeSceneId]?.lightingCells?.['court']?.baked?.asset;
+        expect(coarse?.dimensions).toEqual([2, 2, 2]);
+        expect(coarse?.lightmaps).toEqual([]);
+        expect(fetcher.mock.calls).toHaveLength(2);
+        const detail = initial.lightingDetails?.[0];
+        if (!detail) throw new Error('Missing lighting detail');
+        expect(await detail.load(signal)).toEqual(scene.lightingCells['court']?.baked?.asset);
+        const url = fetcher.mock.calls.at(-1)?.[0];
+        if (!(url instanceof URL)) throw new Error('Expected a content URL');
+        const path = url.href.slice(base.href.length);
+        const corrupt = files.get(path)?.slice();
+        if (!corrupt) throw new Error('Missing detail file');
+        corrupt[0] = 0;
+        files.set(path, corrupt);
+        await expect(detail.load(signal)).rejects.toThrow('integrity');
+        expect(coarse?.dimensions).toEqual([2, 2, 2]);
     });
 
     it('rejects unsafe, reserved, duplicate and missing runtime paths before packaging', async () => {

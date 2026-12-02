@@ -180,6 +180,9 @@ export class SceneMaterialBuilder {
             throw new RangeError('DDGI material data must be finite');
         if (!sample) return data;
         RAY_TEXTURE_SLOTS.forEach((name, index) => {
+            // Baked irradiance describes this surface's incoming diffuse light. The ray scene
+            // computes that transport itself; treating it as emission would count it twice.
+            if (name === 'light' && material.bakedLighting !== null) return;
             const binding = material.getTextureSlot(name);
             if (!binding) return;
             const uvStream = binding.uvSet === 0 ? geometry.uvs : geometry.uvs1;
