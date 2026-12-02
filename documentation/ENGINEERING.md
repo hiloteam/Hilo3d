@@ -463,7 +463,8 @@ channel。在已知不支持 swapchain 的 Linux coverage headless-shell 组合�
 `GPUCanvasContext.getCurrentTexture()`
 入口立即失败并指出应使用的 presentation 套件，不等到 SharedImage 创建失败后才得到 device-lost、SIGSEGV 或 RPC 断开。只配置 canvas 或使用离屏 RenderTarget 的测试不受影响；这是环境能力边界的错误诊断，不是跳过测试，也不会伪造成功的 GPU 操作。
 
-package job 成功后，必需的 macOS editor job 使用相同提交和该 job 生成的 Pages editor
+package job 成功后，必需的 editor job 在标准 `macos-26-intel`
+runner 上使用相同提交和该 job 生成的 Pages editor
 artifact 验证 WebGL2/WebGPU 资产渲染及实际发布路径。该 job 也由 `Required CI`
 聚合门禁检查，跳过或取消均不能通过；失败时保留 Vitest 编辑器截图和 Pages 的 trace、截图与诊断数据。这样保留完整编辑器验收，且不把已知不稳定的 Linux
 SwiftShader WebGPU canvas presentation 当作可用运行环境。

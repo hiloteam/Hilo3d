@@ -285,7 +285,7 @@ jobs:
     needs: package
     # Linux SwiftShader supports the native/offscreen RHI lane; editor tests also
     # require WebGPU canvas presentation. Keep every case in a required macOS lane.
-    runs-on: macos-latest
+    runs-on: macos-26-intel
     timeout-minutes: 15
 
     steps:
