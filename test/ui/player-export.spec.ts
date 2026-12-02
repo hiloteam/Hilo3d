@@ -527,6 +527,10 @@ for (const backend of ['webgl2', 'webgpu'] as const) {
         page
     }, info) => {
         const directory = await mkdtemp(resolve(tmpdir(), 'hilo-passage-'));
+        let releaseLight: (() => void) | undefined;
+        const heldLight = new Promise<void>(release => {
+            releaseLight = release;
+        });
         let releaseCourtyard: (() => void) | undefined;
         const heldResponse = new Promise<void>(release => {
             releaseCourtyard = release;
@@ -598,13 +602,30 @@ for (const backend of ['webgl2', 'webgpu'] as const) {
             const courtyardHash = index.scenes['courtyard']?.hash;
             if (!courtyardHash) throw new Error('Courtyard missing from deployment index');
             expect(courtyardHash).toMatch(/^[a-f0-9]{64}$/u);
+            const hallHash = index.scenes['scene-main']?.hash;
+            if (!hallHash) throw new Error('Gatehouse missing from deployment index');
+            const hall = JSON.parse(
+                await readFile(resolve(directory, 'content', `${hallHash}.bin`), 'utf8')
+            ) as {
+                lightingFiles: Record<string, { hash: string; size: number }>;
+            };
+            expect(Object.keys(hall.lightingFiles).sort()).toEqual(['entry', 'exit']);
+            const exit = hall.lightingFiles['exit'];
+            if (!exit) throw new Error('Missing light probe detail');
+            const exitPath = `/content/${exit.hash}.bin`;
+            const detailRequests: string[] = [];
             let courtyardRequests = 0;
             published = await host(directory, '', async route => {
+                if (route === exitPath) {
+                    detailRequests.push(route);
+                    await heldLight;
+                }
                 if (route === `/content/${courtyardHash}.bin`) {
                     courtyardRequests++;
                     await heldResponse;
                 }
             });
+            await installRenderHealthProbe(page);
             await page.setViewportSize({ width: 480, height: 320 });
             await page.goto(
                 `${published.origin}/?backend=${backend}&quality=${backend === 'webgpu' ? 'indirect' : 'forward'}&test=1`
@@ -624,6 +645,31 @@ for (const backend of ['webgl2', 'webgpu'] as const) {
             };
             await page.keyboard.down('ArrowRight');
             await steps(76);
+            await expect.poll(() => detailRequests.length).toBe(1);
+            await expect(page.locator('#player')).toHaveAttribute('data-lighting', 'partial');
+            const captureReceiver = async (): Promise<PNG> =>
+                PNG.sync.read(
+                    await captureStableFrame(page, backend, {
+                        frames: 2,
+                        style: 'body * { visibility: hidden !important; } #viewport canvas { visibility: visible !important; }'
+                    })
+                );
+            const coarsePose = await captureReceiver();
+            releaseLight?.();
+            await expect(page.locator('#player')).toHaveAttribute('data-lighting', 'detail');
+            const finePose = await captureReceiver();
+            expect([finePose.width, finePose.height]).toEqual([
+                coarsePose.width,
+                coarsePose.height
+            ]);
+            // The checkpoint is paused. Installing a real lighting response must redraw its
+            // receivers without advancing the courier or reconstructing its physical gate.
+            let changed = 0;
+            for (let pixel = 0; pixel < finePose.data.length; pixel += 4) {
+                if (Math.abs(finePose.data.readUInt8(pixel) - coarsePose.data.readUInt8(pixel)) > 3)
+                    changed++;
+            }
+            expect(changed).toBeGreaterThan(10);
             const blocked = await snapshot(page);
             expect(blocked.transforms['courier']?.x).toBeGreaterThan(-0.5);
             expect(blocked.transforms['courier']?.x).toBeLessThan(0.7);
@@ -664,7 +710,19 @@ for (const backend of ['webgl2', 'webgpu'] as const) {
             for (let i = 0; i < pixels.data.length; i += 256)
                 colors.add(pixels.data.readUInt32BE(i));
             expect(colors.size).toBeGreaterThan(15);
+            if (backend === 'webgpu') {
+                await page.setViewportSize({ width: 320, height: 240 });
+                await page.goto(`${published.origin}/?backend=webgpu&quality=cell-gi&test=1`);
+                await expect(page.locator('#player')).toHaveAttribute('data-ready', 'true');
+                await expect(page.locator('#player')).toHaveAttribute('data-lighting', 'detail');
+                await page.getByRole('button', { name: 'Start experience' }).click();
+                await expect(page.locator('#player')).toHaveAttribute('data-state', 'playing');
+                await expect(page.locator('#error')).not.toBeVisible();
+                const live = PNG.sync.read(await page.locator('canvas').screenshot());
+                expect(new Set(live.data).size).toBeGreaterThan(30);
+            }
         } finally {
+            releaseLight?.();
             releaseCourtyard?.();
             await published?.close();
             await rm(directory, { recursive: true, force: true });

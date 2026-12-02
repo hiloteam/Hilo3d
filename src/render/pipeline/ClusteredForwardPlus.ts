@@ -725,7 +725,7 @@ function bufferRequirementPlan(
                   options.dynamicGlobalIllumination.maxMeshes * RAY_MATERIAL_BYTES,
                   options.dynamicGlobalIllumination.maxTextureTexels * 16,
                   options.dynamicGlobalIllumination.maxLights * 80,
-                  128,
+                  options.dynamicGlobalIllumination.parameterBytes,
                   options.dynamicGlobalIllumination.maxTriangles * 64,
                   64 +
                       options.dynamicGlobalIllumination.probeCounts.reduce((a, b) => a * b, 1) *
@@ -1869,6 +1869,7 @@ class ClusteredForwardPlusPipeline implements RenderPipeline {
             options.dynamicGlobalIllumination === null
                 ? null
                 : new RayTracingScene({
+                      trackProbeRegions: options.dynamicGlobalIllumination.cellUpdates,
                       maxTriangles: options.dynamicGlobalIllumination.maxTriangles,
                       maxMeshes: options.dynamicGlobalIllumination.maxMeshes,
                       maxTextureTexels: options.dynamicGlobalIllumination.maxTextureTexels,
@@ -2234,6 +2235,7 @@ class ClusteredForwardPlusPipeline implements RenderPipeline {
             for (const geometry of this.#meshletRayGeometry.values())
                 if (!this.#usedMeshletRayGeometry.has(geometry)) geometry.clear();
             this.#ddgiProbeData = this.#dynamicGlobalIllumination.record(context, {
+                camera: context.camera,
                 scene,
                 lights: this.#collectedLights
             }).probeData;
@@ -3005,6 +3007,18 @@ class ClusteredForwardPlusPipeline implements RenderPipeline {
         this.#autoExposure?.frameDiscarded(frameIndex);
         this.#temporal?.frameDiscarded(frameIndex);
         this.#virtualShadows?.frameDiscarded(frameIndex);
+    }
+
+    resetDynamicGlobalIlluminationHistory(): void {
+        if (!this.#dynamicGlobalIllumination)
+            throw new Error('Dynamic global illumination is disabled');
+        this.#dynamicGlobalIllumination.invalidateAll();
+    }
+
+    setDynamicGlobalIlluminationOrigin(origin: Readonly<Vector3>): void {
+        if (!this.#dynamicGlobalIllumination)
+            throw new Error('Dynamic global illumination is disabled');
+        this.#dynamicGlobalIllumination.setOrigin(origin);
     }
 
     setDynamicGlobalIlluminationIntensity(intensity: number): void {
@@ -6289,6 +6303,7 @@ export class ClusteredForwardPlusPipelineFactory implements RenderPipelineFactor
     readonly #runtimes = new Set<ClusteredForwardPlusPipeline>();
     #dynamicGIIntensity: number | null = null;
     #dynamicGIEnvironment: Color | null = null;
+    #dynamicGIOrigin: Vector3 | null = null;
 
     constructor(options: Readonly<ClusteredForwardPlusPipelineOptions>) {
         this.#options = normalizeOptions(options);
@@ -6593,8 +6608,34 @@ export class ClusteredForwardPlusPipelineFactory implements RenderPipelineFactor
             runtime.setDynamicGlobalIlluminationIntensity(this.#dynamicGIIntensity);
         if (this.#dynamicGIEnvironment !== null)
             runtime.setDynamicGlobalIlluminationEnvironment(this.#dynamicGIEnvironment);
+        if (this.#dynamicGIOrigin)
+            runtime.setDynamicGlobalIlluminationOrigin(this.#dynamicGIOrigin);
         this.#runtimes.add(runtime);
         return runtime;
+    }
+
+    /** Drop all probe histories when changing worlds at the same coordinates. The next submission starts fresh. */
+    resetDynamicGlobalIlluminationHistory(): void {
+        if (!this.#options.dynamicGlobalIllumination)
+            throw new Error('Dynamic global illumination is disabled');
+        for (const runtime of this.#runtimes) runtime.resetDynamicGlobalIlluminationHistory();
+    }
+
+    /**
+     * Place the first probe of an opt-in cellUpdates window. Coordinates snap to the original
+     * probe lattice. The next successful submission retains overlapping world-space histories.
+     */
+    setDynamicGlobalIlluminationOrigin(origin: Readonly<Vector3>): void {
+        if (!this.#options.dynamicGlobalIllumination?.cellUpdates)
+            throw new Error('DDGI cell updates are disabled');
+        if (
+            !(origin instanceof Vector3) ||
+            [origin.x, origin.y, origin.z].some(v => !Number.isFinite(v) || Math.abs(v) > 1_000_000)
+        )
+            throw new RangeError('DDGI window origin must be a finite Vector3 in world bounds');
+        this.#dynamicGIOrigin = new Vector3(origin.x, origin.y, origin.z);
+        for (const runtime of this.#runtimes)
+            runtime.setDynamicGlobalIlluminationOrigin(this.#dynamicGIOrigin);
     }
 
     /** Set the diffuse GI contribution for all live runtimes without resetting probe convergence. */

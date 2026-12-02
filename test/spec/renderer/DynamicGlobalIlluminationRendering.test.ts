@@ -7,6 +7,8 @@ import PBRMaterial from '../../../src/material/PBRMaterial';
 import Color from '../../../src/math/Color';
 import Vector3 from '../../../src/math/Vector3';
 import Renderer from '../../../src/render/Renderer';
+import { BakedLightingField } from '../../../src/render/lighting/BakedLightingField';
+import { bakeCellLightingWorld } from '../../../src/render/lighting/BakeCellLighting';
 import type { RHIDevice } from '../../../src/render/rhi/core';
 import { ClusteredForwardPlusPipelineFactory } from '../../../src/render/pipeline/ClusteredForwardPlus';
 
@@ -39,6 +41,134 @@ describe('Dynamic global illumination production rendering', () => {
             Renderer.create({ backend: 'webgl2', renderPipeline: factory })
         ).rejects.toThrow();
     });
+
+    it('remaps overlapping probes, rejects old lighting on teleport and exposes the baked field outside the window', async () => {
+        const scene = new Node();
+        const field = new BakedLightingField();
+        const record = bakeCellLightingWorld([
+            {
+                id: 'blue ground',
+                min: [-4, -1, -4],
+                max: [55, 3, 4],
+                dimensions: [2, 2, 2],
+                sky: [0.001, 0.01, 0.65],
+                triangles: [],
+                lights: [],
+                neighbors: [],
+                maxDistance: 64
+            }
+        ]).get('blue ground');
+        if (!record) throw new Error('Missing baked receiver field');
+        field.setCells([record.asset]);
+        const receiver = new PBRMaterial({
+            baseColor: new Color(0.8, 0.8, 0.8),
+            metallic: 0,
+            roughness: 1,
+            bakedLighting: field
+        });
+        const floor = new BoxGeometry({ width: 5, height: 0.2, depth: 5 });
+        for (const x of [0, 50])
+            new Mesh({ geometry: floor, material: receiver, x, y: -0.1 }).addTo(scene);
+        const emitterGeometry = new BoxGeometry({ width: 0.1, height: 2.5, depth: 3 });
+        const emitterMaterial = new PBRMaterial({
+            baseColor: new Color(0, 0, 0),
+            emissionFactor: new Color(8, 0, 0),
+            metallic: 0,
+            roughness: 1
+        });
+        new Mesh({ geometry: emitterGeometry, material: emitterMaterial, x: -2.2, y: 1.3 }).addTo(
+            scene
+        );
+        const factory = new ClusteredForwardPlusPipelineFactory({
+            buckets: [{ geometry: emitterGeometry, material: emitterMaterial }],
+            maxObjects: 8,
+            maxLights: 4,
+            maxLightIndices: 64,
+            maxLightsPerCluster: 4,
+            maxViewportWidth: 48,
+            maxViewportHeight: 48,
+            hiZ: false,
+            bloomStrength: 0,
+            dynamicGlobalIllumination: {
+                cellUpdates: true,
+                origin: new Vector3(-1.5, 0.05, -1.5),
+                spacing: new Vector3(1, 0.75, 1),
+                probeCounts: [4, 3, 4],
+                maxProbesPerFrame: 8,
+                raysPerProbe: 64,
+                maxTriangles: 128,
+                maxRayDistance: 12,
+                hysteresis: 0,
+                environment: new Color(0, 0, 0),
+                bounceStrength: 0
+            }
+        });
+        const renderer = await Renderer.create({
+            domElement: document.createElement('canvas'),
+            backend: 'webgpu',
+            width: 48,
+            height: 48,
+            antialias: false,
+            renderPipeline: factory
+        });
+        renderer.clearColor = new Color(0, 0, 0);
+        const target = renderer.createRenderTarget({
+            width: 48,
+            height: 48,
+            colorAttachments: [{ format: 'rgba8unorm' }],
+            depthStencilAttachment: { format: 'depth32float' }
+        });
+        const camera = new PerspectiveCamera({ aspect: 1, near: 0.1, far: 12, fov: 20 });
+        const look = (x: number): void => {
+            camera.setPosition(x, 2.5, 2.5).lookAt(new Vector3(x, 0, 0));
+        };
+        const render = async (frames: number): Promise<readonly [number, number, number]> => {
+            for (let i = 0; i < frames; i++) {
+                renderer.renderToTarget(target, scene, camera);
+                await renderer.waitForIdle();
+            }
+            return channelTotals((await target.readColorAttachment()).data);
+        };
+        try {
+            look(0);
+            factory.setDynamicGlobalIlluminationIntensity(0);
+            const baked = await render(1);
+            expect(baked[2]).toBeGreaterThan(baked[0] * 2 + 1000);
+            factory.setDynamicGlobalIlluminationIntensity(1);
+            const warm = await render(14);
+            expect(warm[0]).toBeGreaterThan(baked[0] + 5000);
+            factory.setDynamicGlobalIlluminationOrigin(new Vector3(-0.5, 0.05, -1.5));
+            const shifted = await render(1);
+            expect(
+                (await factory.readDiagnostics()).dynamicGlobalIllumination?.overlappingProbeCount
+            ).toBe(36);
+            expect(shifted[0]).toBeGreaterThan(baked[0] + 1000);
+            // A different authored scene can reuse the same world coordinates.
+            emitterMaterial.emissionFactor.set(0, 0, 0, 1);
+            factory.resetDynamicGlobalIlluminationHistory();
+            const replacement = await render(1);
+            expect(
+                (await factory.readDiagnostics()).dynamicGlobalIllumination?.overlappingProbeCount
+            ).toBe(0);
+            expect(replacement[0]).toBeLessThan(warm[0] * 0.1);
+            expect(replacement[2]).toBeGreaterThan(1000);
+            emitterMaterial.emissionFactor.set(8, 0, 0, 1);
+            await render(14);
+            factory.setDynamicGlobalIlluminationOrigin(new Vector3(48.5, 0.05, -1.5));
+            const fallback = await render(1);
+            expect(
+                (await factory.readDiagnostics()).dynamicGlobalIllumination?.overlappingProbeCount
+            ).toBe(0);
+            expect(fallback).toEqual(baked);
+            look(50);
+            const destination = await render(1);
+            expect(destination[0]).toBeLessThan(warm[0] * 0.1);
+        } finally {
+            target.destroy();
+            renderer.destroy();
+            field.destroy();
+        }
+    }, 120_000);
 
     it.each(['indirect', 'direct', 'hybrid-indirect', 'hybrid-direct'] as const)(
         'transports off-screen emission through the %s lane and responds to material changes',

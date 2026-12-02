@@ -6,6 +6,9 @@ adapter, script sandbox, fixed-step clock and addon owners as Studio Play. This 
 functionality; its presence here does not claim an npm release or completion of the full production
 acceptance matrix. See [validation status](#validation-status).
 
+The v2 Player also streams [baked cell lighting](./BAKED_CELL_LIGHTING.md) independently of scene
+travel.
+
 ## Create and export an experience
 
 1. Open a project in [Hilo Studio](./EDITOR.md). Import its GLB models, textures and any PCM WAV

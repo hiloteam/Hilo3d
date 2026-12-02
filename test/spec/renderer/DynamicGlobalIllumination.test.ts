@@ -1,3 +1,4 @@
+import PerspectiveCamera from '../../../src/camera/PerspectiveCamera';
 import { beforeAll, describe, expect, it } from 'vitest';
 import Mesh from '../../../src/core/Mesh';
 import BoxGeometry from '../../../src/geometry/BoxGeometry';
@@ -238,6 +239,115 @@ describe('DDGI settings and submission lifecycle', () => {
         expect(params.writes.at(-1)?.[20]).toBe(1);
         controller.destroy();
         expect(buffers.every(buffer => buffer.isDestroyed)).toBe(true);
+    });
+
+    it('keeps the overlap of snapped cell windows, retries the same update and clears a teleport', () => {
+        const { controller, context, scene, buffers } = fixture({
+            origin: new Vector3(0, 0, 0),
+            cellUpdates: true
+        });
+        const params = buffers[0];
+        if (!params) throw new Error('Missing DDGI parameters');
+        controller.record(context(1, false), { scene, lights: [] });
+        controller.frameSubmitted(1);
+        controller.setOrigin(new Vector3(1.1, 0, 0));
+        controller.record(context(2), { scene, lights: [] });
+        const mapping = Array.from(params.writes.at(-1)?.slice(32, 40) ?? []);
+        expect(mapping.filter(n => n > 0)).toHaveLength(3);
+        expect(mapping.map(Math.abs)).toEqual([2, 9, 4, 9, 6, 9, 8, 9]);
+        controller.frameDiscarded(2);
+        controller.record(context(3), { scene, lights: [] });
+        expect(Array.from(params.writes.at(-1)?.slice(32, 40) ?? [])).toEqual(mapping);
+        controller.frameSubmitted(3);
+        expect(controller.getDiagnostics()).toMatchObject({
+            prioritizedProbeCount: 1,
+            overlappingProbeCount: 4,
+            tracedRayCount: 384
+        });
+        controller.invalidateAll();
+        controller.record(context(20), { scene, lights: [] });
+        controller.frameDiscarded(20);
+        controller.record(context(21), { scene, lights: [] });
+        controller.frameSubmitted(21);
+        expect(controller.getDiagnostics().overlappingProbeCount).toBe(0);
+        controller.setOrigin(new Vector3(-20, 0, 0));
+        controller.record(context(4), { scene, lights: [] });
+        expect(
+            Array.from(params.writes.at(-1)?.slice(32, 40) ?? []).every(n => Math.abs(n) === 9)
+        ).toBe(true);
+        controller.frameSubmitted(4);
+        expect(controller.getDiagnostics().overlappingProbeCount).toBe(0);
+        controller.destroy();
+    });
+
+    it('prioritizes the changed local light and both poses of an edited door with bounded background work', () => {
+        const { controller, context, buffers } = fixture({
+            origin: new Vector3(),
+            cellUpdates: true,
+            maxProbesPerFrame: 2,
+            probeCounts: [4, 2, 2],
+            maxTriangles: 16
+        });
+        const door = new Mesh({
+            geometry: new BoxGeometry({ width: 0.1, height: 0.2, depth: 0.1 }),
+            material: new PBRMaterial()
+        });
+        door.setPosition(2.8, 0.9, 0.9).updateMatrixWorld();
+        const extraction = new RayTracingScene({ trackProbeRegions: true });
+        const scene = extraction.update(door);
+        const light = new PointLight({ x: 3, y: 1, z: 1 });
+        light.updateMatrixWorld();
+        controller.record(context(1, false), { scene, lights: [light] });
+        controller.frameSubmitted(1);
+        light.amount += 1;
+        controller.record(context(2), { scene, lights: [light] });
+        expect(buffers[0]?.writes.at(-1)?.[32 + 15]).toBeGreaterThan(0);
+        controller.frameSubmitted(2);
+        expect(controller.getDiagnostics().prioritizedProbeCount).toBe(1);
+        door.y = 0.6;
+        door.updateMatrixWorld();
+        const edited = extraction.update(door);
+        expect(edited.probeUpdateBounds?.min.y).toBeCloseTo(0.5);
+        expect(edited.probeUpdateBounds?.max.y).toBeCloseTo(1);
+        controller.record(context(3), { scene: edited, lights: [light] });
+        controller.frameSubmitted(3);
+        expect(controller.getDiagnostics()).toMatchObject({
+            prioritizedProbeCount: 1,
+            updatedProbeCount: 2
+        });
+        controller.destroy();
+    });
+
+    it('serves a visible neighboring receiver after a local edit without spending the background ray budget', () => {
+        const { controller, scene, context, buffers } = fixture({
+            cellUpdates: true,
+            origin: new Vector3(),
+            probeCounts: [4, 2, 2],
+            maxProbesPerFrame: 2
+        });
+        const camera = new PerspectiveCamera({
+            x: 3,
+            y: 1,
+            z: 4,
+            fov: 8,
+            aspect: 1,
+            near: 0.1,
+            far: 10
+        });
+        camera.updateViewProjectionMatrix();
+        const light = new PointLight({ x: 2, y: 1, z: 0, range: 2 });
+        light.updateMatrixWorld();
+        controller.record(context(1, false), { scene, lights: [light], camera });
+        controller.frameSubmitted(1);
+        light.amount += 1;
+        controller.record(context(2), { scene, lights: [light], camera });
+        const encoded = Array.from(buffers[0]?.writes.at(-1)?.slice(32, 48) ?? []);
+        expect(encoded[7]).toBeGreaterThan(0); // Visible probe at (3, 1, 0) beside the changed light.
+        expect(encoded[2]).toBeGreaterThan(0); // Next ordinary sweep slot.
+        expect(encoded.filter(x => x > 0)).toHaveLength(2);
+        controller.frameSubmitted(2);
+        expect(controller.getDiagnostics().prioritizedProbeCount).toBe(1);
+        controller.destroy();
     });
 
     it('uploads dirty spans only over their submitted base and retries/falls back correctly', () => {

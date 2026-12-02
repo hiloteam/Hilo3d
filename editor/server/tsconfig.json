@@ -6,7 +6,10 @@
     "tsBuildInfoFile": "../../.cache/tsconfig.editor-server.tsbuildinfo",
     "types": ["node"]
   },
+  "references": [{ "path": "../../tsconfig.lib.json" }],
   "include": [
+    "../cell-lighting.ts",
+    "../cell-lighting-selection.ts",
     "**/*.ts",
     "../collaboration.ts",
     "../bounded-response.ts",
