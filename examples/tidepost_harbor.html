@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Tidepost Harbor / 潮汐邮港</title>
+        <link rel="stylesheet" href="./tidepost_harbor.css" />
+    </head>
+    <body>
+        <main id="harbor" aria-label="Interactive three-dimensional harbor"></main>
+        <header class="masthead">
+            <a href="./index.html" aria-label="Return to example gallery">Hilo3D Gallery</a>
+            <h1>Tidepost Harbor</h1>
+            <p lang="zh-Hans">潮汐邮港</p>
+        </header>
+        <details id="ledger" class="ledger">
+            <summary><span class="pilot-light"></span> Cell residency</summary>
+            <div class="ledger-body">
+                <dl>
+                    <dt>West quay</dt>
+                    <dd data-cell="west">Loading</dd>
+                    <dt>Beacon</dt>
+                    <dd data-cell="beacon">Loading</dd>
+                    <dt>East docks</dt>
+                    <dd data-cell="east">Loading</dd>
+                </dl>
+                <p id="stream-status">Opening the harbor…</p>
+                <button id="retry" hidden>Retry detail</button>
+                <a id="roof-mode" href="?backend=webgpu&amp;meshlets=1"
+                    >Inspect WebGPU meshlet roof</a
+                >
+            </div>
+        </details>
+        <footer>
+            <nav aria-label="Harbor viewpoints">
+                <button id="view-overview" data-view="overview" aria-pressed="true">Harbor</button>
+                <button id="view-west" data-view="west" aria-pressed="false">West quay</button>
+                <button id="view-beacon" data-view="beacon" aria-pressed="false">Beacon</button>
+                <button id="view-east" data-view="east" aria-pressed="false">East docks</button>
+                <button id="tour" type="button" aria-pressed="false" disabled>Tour</button>
+            </nav>
+            <p class="gesture">Drag to orbit <span>·</span> Scroll or pinch to approach</p>
+        </footer>
+        <p id="loading" role="status">Opening the harbor…</p>
+        <p id="failure" role="alert" hidden></p>
+        <script type="module" src="./tidepost_harbor.ts"></script>
+    </body>
+</html>

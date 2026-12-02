@@ -39,9 +39,9 @@ const examplesDirectory = fileURLToPath(new URL('../../examples/', import.meta.u
 const repositoryRoot = fileURLToPath(new URL('../../', import.meta.url));
 // Reviewed totals live in this contract. Browser tests derive their expectations from the catalog.
 const REVIEWED_CATALOG = {
-    scenes: 97,
+    scenes: 98,
     galleries: 2,
-    featured: 29,
+    featured: 30,
     webgl2Only: 1,
     webgpuOnly: 16
 } as const;
@@ -228,6 +228,12 @@ describe('example release matrix contract', () => {
         const catalog = createExampleCatalog(examplePaths);
         expect(catalog.filter(entry => entry.featured)).toHaveLength(REVIEWED_CATALOG.featured);
         expect(new Set(catalog.map(entry => entry.title)).size).toBe(catalog.length);
+        expect(catalog.find(entry => entry.path === 'tidepost_harbor.html')).toMatchObject({
+            title: 'Tidepost Harbor / 潮汐邮港',
+            category: 'rendering',
+            featured: true,
+            supportedBackends: ['webgl2', 'webgpu']
+        });
         const strata = catalog.find(entry => entry.path === 'meshlet_strata.html');
         expect(strata).toMatchObject({
             title: 'STRATA / 风蚀石庭',
@@ -440,6 +446,7 @@ describe('example release matrix contract', () => {
         expect(NON_RENDERING_EXAMPLE_PATHS).toEqual([]);
         expect(DEDICATED_RELEASE_TEST_EXAMPLE_PATHS).toEqual([
             'meshlet_strata.html',
+            'tidepost_harbor.html',
             'mat1_soft_matter.html',
             'live2d.html',
             'scriptable_pipeline.html',
@@ -524,6 +531,7 @@ describe('example release matrix contract', () => {
             'loader/glTF_loader.html': { model: 'BoomBox' },
             'audio_piano.html': { test: '1', quality: 'production' },
             'live2d.html': { test: '1' },
+            'tidepost_harbor.html': { test: '1' },
             'mat1_soft_matter.html': { test: '1' },
             'cascaded_shadows.html': { test: '1' },
             'clustered_forward_plus_lumen.html': { test: '1' },

@@ -20,6 +20,8 @@ export interface MeshletCookInput {
     readonly normals: Float32Array;
     readonly uv0: Float32Array;
     readonly indices: Uint32Array;
+    /** Optional XYZ shading normals per indexed corner at full detail. Coarse LODs use vertex normals. */
+    readonly cornerNormals?: Float32Array;
 }
 
 /** Deterministic offline simplification settings. Boundaries and attribute seams remain locked. */
@@ -226,6 +228,80 @@ function conservativeCone(
     return disabled;
 }
 
+/** A partition may cyclically rotate a triangle. Preserve its winding and original corner order. */
+function triangleKey(a: number, b: number, c: number): string {
+    if (b < a && b < c) return [b, c, a].join(',');
+    if (c < a && c < b) return [c, a, b].join(',');
+    return [a, b, c].join(',');
+}
+
+/** Split normal seams after spatial partitioning so faceted originals still get useful coarse LODs. */
+function fullDetailBuilder(
+    input: MeshletCookInput,
+    normals: Float32Array
+): (indices: Uint32Array) => MeshletGeometryPage {
+    if (normals.length !== input.indices.length * 3 || !normals.every(Number.isFinite))
+        throw new RangeError('Finest corner normals require finite XYZ per source corner.');
+    const triangles = new Map<string, number>();
+    for (let i = 0; i < input.indices.length; i += 3) {
+        const key = triangleKey(
+            read(input.indices, i),
+            read(input.indices, i + 1),
+            read(input.indices, i + 2)
+        );
+        if (triangles.has(key))
+            throw new RangeError('Ambiguous duplicate triangle with corner normals.');
+        triangles.set(key, i);
+    }
+    return group => {
+        const vertices = new Map<string, number>();
+        const positions: number[] = [],
+            fineNormals: number[] = [],
+            uv0: number[] = [];
+        const indices = new Uint32Array(group.length);
+        for (let i = 0; i < group.length; i += 3) {
+            const a = read(group, i),
+                b = read(group, i + 1),
+                c = read(group, i + 2);
+            const source = triangles.get(triangleKey(a, b, c));
+            if (source === undefined)
+                throw new Error('Finest group contains an unknown source triangle.');
+            const rotation =
+                read(input.indices, source) === a
+                    ? 0
+                    : read(input.indices, source + 1) === a
+                      ? 1
+                      : 2;
+            for (let k = 0; k < 3; k++) {
+                const vertex = read(group, i + k);
+                const offset = 3 * (source + ((rotation + k) % 3));
+                const normal = normals.subarray(offset, offset + 3);
+                const key = [vertex, ...normal].join(',');
+                let index = vertices.get(key);
+                if (index === undefined) {
+                    if (Math.abs(Math.hypot(...normal) - 1) > 0.001)
+                        throw new RangeError('Finest corner normals must have unit length.');
+                    index = vertices.size;
+                    vertices.set(key, index);
+                    positions.push(...input.positions.subarray(3 * vertex, 3 * vertex + 3));
+                    fineNormals.push(...normal);
+                    uv0.push(...input.uv0.subarray(2 * vertex, 2 * vertex + 2));
+                }
+                indices[i + k] = index;
+            }
+        }
+        return buildPage(
+            {
+                positions: new Float32Array(positions),
+                normals: new Float32Array(fineNormals),
+                uv0: new Float32Array(uv0),
+                indices
+            },
+            indices
+        );
+    };
+}
+
 function buildPage(input: MeshletCookInput, indices: Uint32Array): MeshletGeometryPage {
     const clusters = MeshoptClusterizer.buildMeshlets(indices, input.positions, 3, 64, 64, 0.5);
     const bounds = MeshoptClusterizer.computeMeshletBounds(clusters, input.positions, 3);
@@ -305,8 +381,8 @@ export async function cookMeshletAsset(
     const groups: MeshletGroupDescriptor[] = [];
     const descriptors: MeshletPageDescriptor[] = [];
     const pages = new Map<number, Uint8Array>();
-    function appendPage(indices: Uint32Array): number {
-        const page = buildPage(input, indices);
+    const buildFinest = input.cornerNormals ? fullDetailBuilder(input, input.cornerNormals) : null;
+    function appendPage(page: MeshletGeometryPage): number {
         const bytes = encodeMeshletGeometryPage(page);
         const id = descriptors.length;
         const descriptor: MeshletPageDescriptor = {
@@ -333,7 +409,12 @@ export async function cookMeshletAsset(
             fine,
             input.positions
         );
-        const lods: MeshletLODDescriptor[] = [{ pageId: appendPage(fine), error: 0 }];
+        const lods: MeshletLODDescriptor[] = [
+            {
+                pageId: appendPage(buildFinest ? buildFinest(fine) : buildPage(input, fine)),
+                error: 0
+            }
+        ];
         let current: Uint32Array = fine;
         let error = 0;
         for (const ratio of ratios) {
@@ -354,7 +435,7 @@ export async function cookMeshletAsset(
             if (simplified.length === 0 || simplified.length >= current.length) break;
             error += localError;
             current = simplified;
-            lods.push({ pageId: appendPage(current), error });
+            lods.push({ pageId: appendPage(buildPage(input, current)), error });
         }
         groups.push({ id: groupId, bounds, lods });
     }

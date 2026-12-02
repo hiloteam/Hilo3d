@@ -46,6 +46,7 @@ export const WEBGPU_ONLY_EXAMPLE_PATHS = [
 export const NON_RENDERING_EXAMPLE_PATHS = [] as const;
 export const DEDICATED_RELEASE_TEST_EXAMPLE_PATHS = [
     'meshlet_strata.html',
+    'tidepost_harbor.html',
     'mat1_soft_matter.html',
     'live2d.html',
     'scriptable_pipeline.html',
@@ -68,6 +69,7 @@ export const EXAMPLE_QUERY_PARAMETERS: Readonly<
     'loader/glTF_loader.html': { model: 'BoomBox' },
     'audio_piano.html': { test: '1', quality: 'production' },
     'live2d.html': { test: '1' },
+    'tidepost_harbor.html': { test: '1' },
     'mat1_soft_matter.html': { test: '1' },
     'cascaded_shadows.html': { test: '1' },
     'clustered_forward_plus_lumen.html': { test: '1' },

@@ -61,10 +61,10 @@ checkout. Start with [version boundaries](./VERSIONS.md) when using an installed
 
 [CSM toy town](./CSM_TOY_SHOWCASE.md), [LUMEN lighting study](./LUMEN_LIGHTING_STUDY.md),
 [rain tea garden](./RAIN_TEA_GARDEN.md), [Soft Matter materials](./SOFT_MATTER_SHOWCASE.md),
-[STRATA geometry streaming](./STRATA_SHOWCASE.md), [physics exhibits](./PHYSICS_EXAMPLES.md) and
-[example catalog](./EXAMPLE_CATALOG.md) preserve art direction, interaction and reviewed evidence.
-Asset licenses and immutable benchmark baselines remain source artifacts; their age alone is not a
-reason to remove them.
+[STRATA geometry streaming](./STRATA_SHOWCASE.md), [Tidepost Harbor](./TIDEPOST_HARBOR.md),
+[physics exhibits](./PHYSICS_EXAMPLES.md) and [example catalog](./EXAMPLE_CATALOG.md) preserve art
+direction, interaction and reviewed evidence. Asset licenses and immutable benchmark baselines
+remain source artifacts; their age alone is not a reason to remove them.
 
 ## Sources and maintenance
 

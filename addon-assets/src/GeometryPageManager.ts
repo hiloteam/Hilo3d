@@ -1,3 +1,4 @@
+import { readExactResponse } from './readExactResponse.js';
 import {
     decodeMeshletGeometryPage,
     type MeshletGeometry,
@@ -548,53 +549,7 @@ export class GeometryPageManager {
         signal: AbortSignal
     ): Promise<Uint8Array<ArrayBuffer>> {
         const response = await this.#fetch(source.url, { signal });
-        if (!response.body)
-            throw new Error('Geometry transport must expose a readable response body.');
-        const reader = response.body.getReader();
-        const cancelRead = (): void => {
-            void reader.cancel(signal.reason).catch(() => {
-                /* The owning job observes cancellation. */
-            });
-        };
-        signal.addEventListener('abort', cancelRead, { once: true });
-        try {
-            signal.throwIfAborted();
-            if (!response.ok)
-                throw new Error(`Geometry fetch failed (${String(response.status)}).`);
-            const contentLength = response.headers.get('content-length');
-            const contentEncoding = response.headers.get('content-encoding');
-            if (
-                contentLength !== null &&
-                (contentEncoding === 'identity' ||
-                    (!contentEncoding && response.type !== 'cors')) &&
-                (!/^\d+$/.test(contentLength) ||
-                    Number(contentLength) !== source.descriptor.byteLength)
-            )
-                throw new RangeError(
-                    'Geometry Content-Length differs from its declared byte length.'
-                );
-            const output = new Uint8Array(source.descriptor.byteLength);
-            let offset = 0;
-            for (;;) {
-                signal.throwIfAborted();
-                const next = await reader.read();
-                signal.throwIfAborted();
-                if (next.done) break;
-                if (offset + next.value.byteLength > output.byteLength)
-                    throw new RangeError('Geometry response exceeds its declared byte length.');
-                output.set(next.value, offset);
-                offset += next.value.byteLength;
-            }
-            if (offset !== output.byteLength)
-                throw new RangeError('Geometry response is shorter than its declared byte length.');
-            return output;
-        } finally {
-            signal.removeEventListener('abort', cancelRead);
-            await reader.cancel().catch(() => {
-                /* The original read failure remains observable. */
-            });
-            reader.releaseLock();
-        }
+        return readExactResponse(response, source.descriptor.byteLength, signal, 'Geometry');
     }
     private fail(entry: Entry, reason: unknown): void {
         entry.error = reason instanceof Error ? reason : new Error(String(reason));

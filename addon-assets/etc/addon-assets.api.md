@@ -121,6 +121,9 @@ export interface DecodedAssetTexture {
 }
 
 // @public
+export function fetchWorldCellDetail(cell: WorldCellSource, signal: AbortSignal): Promise<ArrayBuffer>;
+
+// @public
 export interface GeometryAssetSource {
     // (undocumented)
     readonly id: string;
@@ -310,6 +313,72 @@ export class WorkerTextureDecoder implements TextureAssetDecoder {
     readonly maxWorkers: number;
     // (undocumented)
     readonly memoryBytes: number;
+}
+
+// @public
+export interface WorldCellDiagnostics {
+    // (undocumented)
+    readonly budgetLimitedCells: number;
+    // (undocumented)
+    readonly errors: readonly {
+        readonly id: string;
+        readonly message: string;
+    }[];
+    // (undocumented)
+    readonly failedCells: number;
+    // (undocumented)
+    readonly loadingCells: number;
+    readonly reservedBytes: number;
+    // (undocumented)
+    readonly residentBytes: number;
+    // (undocumented)
+    readonly residentCells: number;
+}
+
+// @public
+export interface WorldCellSource {
+    readonly center: readonly [number, number, number];
+    readonly detailBytes: number;
+    // (undocumented)
+    readonly detailUrl: string;
+    readonly geometricError: number;
+    // (undocumented)
+    readonly id: string;
+    readonly radius: number;
+}
+
+// @public
+export class WorldCellStreamer<T extends object> {
+    constructor(cells: readonly WorldCellSource[], options: WorldCellStreamerOptions<T>);
+    destroy(): void;
+    getDiagnostics(): WorldCellDiagnostics;
+    retry(id: string): void;
+    update(view: WorldCellView): void;
+}
+
+// @public
+export interface WorldCellStreamerOptions<T extends object> {
+    dispose(detail: T): void;
+    readonly enterPixels: number;
+    readonly exitPixels: number;
+    load(cell: WorldCellSource, signal: AbortSignal): Promise<T>;
+    readonly maxConcurrentLoads: number;
+    readonly maxDetailBytes: number;
+    show(cell: WorldCellSource, detail: T | null): void;
+}
+
+// @public
+export interface WorldCellView {
+    // (undocumented)
+    readonly position: {
+        readonly x: number;
+        readonly y: number;
+        readonly z: number;
+    };
+    // (undocumented)
+    readonly verticalFovRadians: number;
+    // (undocumented)
+    readonly viewportHeight: number;
 }
 
 // (No @packageDocumentation comment for this package)
