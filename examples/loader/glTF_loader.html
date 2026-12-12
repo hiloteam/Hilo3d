@@ -4,25 +4,15 @@
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title>glTF Loading — Hilo3D</title>
-        <link rel="stylesheet" type="text/css" href="../example.css" />
-        <style>
-            #modelSelect,
-            #cameraSelect {
-                position: absolute;
-                top: 10px;
-                right: 10px;
-                z-index: 99999;
-            }
-            #cameraSelect {
-                top: 40px;
-            }
-        </style>
+        <link rel="stylesheet" href="../example.css" />
     </head>
     <body>
         <div id="container"></div>
-        <select name="modelSelect" id="modelSelect"></select>
-        <select name="cameraSelect" id="cameraSelect"></select>
-
+        <div class="demoControls">
+            <label>Model<select name="modelSelect" id="modelSelect"></select></label>
+            <label>Camera<select name="cameraSelect" id="cameraSelect"></select></label>
+            <output id="progress" aria-label="Loading progress">Loading…</output>
+        </div>
         <script type="module" src="./glTF_loader.ts"></script>
     </body>
 </html>

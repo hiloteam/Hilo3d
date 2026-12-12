@@ -4,11 +4,24 @@
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title>Normal Mapping — Hilo3D</title>
-        <link rel="stylesheet" type="text/css" href="./example.css" />
+        <link rel="stylesheet" href="./example.css" />
+        <style>
+            #value {
+                min-width: 4ch;
+                font-variant-numeric: tabular-nums;
+            }
+            .demoControls {
+                white-space: nowrap;
+            }
+        </style>
     </head>
     <body>
         <div id="container"></div>
-
+        <div class="demoControls">
+            <label for="strength">Normal strength</label>
+            <input id="strength" type="range" min="0" max="2" step="0.05" value="1" />
+            <output for="strength" id="value"></output>
+        </div>
         <script type="module" src="./normal_map.ts"></script>
     </body>
 </html>

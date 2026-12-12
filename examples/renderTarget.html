@@ -3,12 +3,42 @@
     <head>
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <title>Render to Texture — Hilo3D</title>
-        <link rel="stylesheet" type="text/css" href="./example.css" />
+        <title>Render Targets &amp; MSAA — Hilo3D</title>
+        <link rel="stylesheet" href="./example.css" />
+        <style>
+            header {
+                position: fixed;
+                inset: 0 0 auto;
+                display: flex;
+                pointer-events: none;
+                text-align: center;
+                color: #9cd4ff;
+                font: 600 13px system-ui;
+                letter-spacing: 0.06em;
+            }
+            span {
+                width: 50%;
+                padding-top: 5vh;
+            }
+            header::after {
+                content: '';
+                position: absolute;
+                left: 50%;
+                top: 8vh;
+                height: 84vh;
+                background: #c6d2ff26;
+                width: 1px;
+            }
+        </style>
     </head>
     <body>
         <div id="container"></div>
-
+        <header><span>1× · No MSAA</span><span>4× · MSAA</span></header>
+        <div class="demoControls">
+            <label
+                >Pixel scale<input type="range" min="1" max="16" value="3" id="magnification"
+            /></label>
+        </div>
         <script type="module" src="./renderTarget.ts"></script>
     </body>
 </html>

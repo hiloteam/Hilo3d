@@ -93,8 +93,7 @@ export const EXAMPLE_COMPLETION_CONTRACTS: Readonly<
     Partial<Record<string, ExampleCompletionContract>>
 > = {
     'compressed_texture.html': 'compressed-textures',
-    'glTFViewer/index.html': 'gltf-viewer',
-    'resourceManagerTest.html': 'resource-diagnostics'
+    'glTFViewer/index.html': 'gltf-viewer'
 };
 
 const webgl2OnlyExamples = new Set<string>(WEBGL2_ONLY_EXAMPLE_PATHS);

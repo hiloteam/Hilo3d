@@ -2,10 +2,12 @@ import * as Hilo3d from '../../src/Hilo3d';
 import { createExampleContext, loadEnvironmentMaps, parseQuery } from '../shared/init';
 import { environmentMaterialDefaults } from '../shared/environment';
 
-const context = await createExampleContext();
+const context = await createExampleContext({
+    stage: { antialias: true, clearColor: new Hilo3d.Color(0.045, 0.093, 0.155) }
+});
 const { camera, stage, ambientLight, lifecycle } = context;
 const isDisposed = (): boolean => lifecycle.disposed;
-new Hilo3d.AxisHelper({ size: 1 }).addTo(stage);
+if (parseQuery()['axes'] === '1') new Hilo3d.AxisHelper({ size: 1 }).addTo(stage);
 
 interface ModelInfo extends Hilo3d.GLTFLoadRequest {
     name: string;
@@ -24,7 +26,7 @@ const models: Readonly<Record<string, ModelInfo>> = {
     },
     Tmall: {
         name: 'Tmall',
-        scale: 0.001,
+        scale: 0.002,
         src: '../models/Tmall/Tmall.gltf',
         ambient: 0.8
     },
@@ -53,6 +55,12 @@ const models: Readonly<Record<string, ModelInfo>> = {
         src: '../models/Suzanne/Suzanne.gltf',
         ambient: 0.8
     },
+    PunctualLights: {
+        name: 'PunctualLights',
+        scale: 1,
+        src: '../models/light.gltf',
+        ambient: 0.14
+    },
     AlphaBlendModeTest: {
         name: 'AlphaBlendModeTest',
         scale: 0.3,
@@ -76,6 +84,8 @@ function positiveQueryNumber(value: string | undefined, fallback: number, name: 
     return number;
 }
 
+const progress = document.querySelector<HTMLOutputElement>('#progress');
+if (!progress) throw new Error('Missing glTF progress output.');
 const modelSelect = requireSelect('modelSelect');
 const cameraSelect = requireSelect('cameraSelect');
 const query = parseQuery();
@@ -134,6 +144,28 @@ async function showModel(modelInfo: ModelInfo): Promise<void> {
         environment.skyboxMap.destroy();
     });
     if (isDisposed()) return;
+    // Each external buffer may report its own byte total. Only model.ready
+    // confirms that all the dependencies have finished decoding.
+    loader.on('progress', event => {
+        const data = event.detail;
+        if (
+            isDisposed() ||
+            currentModel ||
+            !progress ||
+            !data ||
+            typeof data !== 'object' ||
+            !('loaded' in data) ||
+            typeof data.loaded !== 'number'
+        )
+            return;
+        progress.value =
+            'total' in data && typeof data.total === 'number' && data.total > 0
+                ? `${String(Math.round((100 * data.loaded) / data.total))}%`
+                : `${String(Math.ceil(data.loaded / 1024))} KB`;
+    });
+    context.onDispose(() => {
+        loader.off();
+    });
     const model = await loader.load({
         ...modelInfo,
         pbrMaterialDefaults: environmentMaterialDefaults(environment)
@@ -149,13 +181,45 @@ async function showModel(modelInfo: ModelInfo): Promise<void> {
     currentModel = model;
     stage.addChild(model.node);
     model.node.setScale(modelInfo.scale);
-    addEnvironmentSkybox(environment);
+    if (modelInfo.name === 'PunctualLights') {
+        // This glTF contains KHR_lights_punctual nodes only. A matte
+        // ground plane and porcelain spheres make the imported light cones visible.
+        context.directionLight.amount = 0;
+        const porcelain = new Hilo3d.PBRMaterial({ metallic: 0.12, roughness: 0.42 });
+        new Hilo3d.Mesh({ geometry: new Hilo3d.BoxGeometry(), y: -0.52, material: porcelain })
+            .setScale(5, 0.1, 5)
+            .addTo(stage);
+        const sphere = new Hilo3d.SphereGeometry();
+        for (let i = -2; i <= 2; i++) {
+            new Hilo3d.Mesh({
+                geometry: sphere,
+                x: i * 0.5,
+                y: -0.23,
+                z: 0.12 * Math.sin(i),
+                material: porcelain
+            })
+                .setScale(0.24)
+                .addTo(stage);
+        }
+    } else if (modelInfo.name === 'Tmall') {
+        new Hilo3d.PointLight({
+            x: 0.7,
+            y: 1.4,
+            z: 1.1,
+            range: 5,
+            amount: 12,
+            color: new Hilo3d.Color(0.8, 0.95, 1)
+        }).addTo(stage);
+    }
+    if (progress) progress.value = 'Ready';
+    if (query['skybox'] === '1') addEnvironmentSkybox(environment);
     populateCameras(model, modelInfo.camera);
     if (query['showSphere'] !== undefined) addDebugBounds(model);
 }
 
 function reportAsyncError(error: unknown): void {
     if (isDisposed()) return;
+    if (progress) progress.value = 'Load failed';
     queueMicrotask(() => {
         throw error;
     });

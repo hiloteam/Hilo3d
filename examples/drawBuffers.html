@@ -5,10 +5,35 @@
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title>Multiple Render Targets — Hilo3D</title>
         <link rel="stylesheet" type="text/css" href="./example.css" />
+        <style>
+            .legend {
+                position: fixed;
+                pointer-events: none;
+                font:
+                    500 clamp(10px, 1.2vw, 13px) system-ui,
+                    sans-serif;
+                letter-spacing: 0.05em;
+                color: #e1e7ff;
+                display: grid;
+                inset: 0;
+                grid-template: repeat(2, 50%) / repeat(2, 50%);
+            }
+            .legend span {
+                display: flex;
+                align-items: flex-end;
+                padding: clamp(7px, 2vmin, 18px);
+                outline: 1px solid #b2c6ff24;
+                text-shadow: 0 1px 4px #080a17;
+            }
+        </style>
     </head>
     <body>
         <div id="container"></div>
 
+        <div class="legend" aria-label="Color attachments">
+            <span>0 · Diffuse</span><span>1 · View normal</span><span>2 · World position</span
+            ><span>3 · Facing</span>
+        </div>
         <script type="module" src="./drawBuffers.ts"></script>
     </body>
 </html>

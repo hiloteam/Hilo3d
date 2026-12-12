@@ -3,19 +3,36 @@ import { createExampleContext } from './shared/init';
 import { createTexturePreview } from './shared/ScreenMesh';
 
 const context = await createExampleContext({
+    camera: { z: 7, y: 0.85 },
+    controls: { minDistance: 4, maxDistance: 16 },
     stage: { renderPipeline: new Hilo3d.ForwardRenderPipelineFactory() }
 });
 const { camera, stage, renderer } = context;
-const diffuseTexture = new Hilo3d.LazyTexture({
-    src: new URL('./image/UV_Grid_Sm.jpg', import.meta.url).href
+function fit(): void {
+    camera.fov = (360 / Math.PI) * Math.atan(0.39 / Math.min(1, camera.aspect));
+}
+fit();
+window.addEventListener('resize', fit);
+context.onDispose(() => {
+    window.removeEventListener('resize', fit);
 });
-const boxGeometry = new Hilo3d.BoxGeometry();
-boxGeometry.setAllRectUV([
-    [0, 1],
-    [1, 1],
-    [1, 0],
-    [0, 0]
-]);
+
+// High-contrast latitudes make the diffuse sampler's orientation easy to inspect.
+const swatch = document.createElement('canvas');
+swatch.width = swatch.height = 256;
+const brush = swatch.getContext('2d');
+if (!brush) throw new Error('The sample swatch requires a 2D canvas.');
+const paint = brush.createLinearGradient(0, 0, 0, 256);
+paint.addColorStop(0, '#b6fff4');
+paint.addColorStop(0.5, '#1493d4');
+paint.addColorStop(1, '#341378');
+brush.fillStyle = paint;
+brush.fillRect(0, 0, 256, 256);
+brush.fillStyle = '#ff6c20';
+brush.fillRect(0, 78, 256, 24);
+brush.fillStyle = '#fffabe';
+for (const y of [67, 72, 107, 111, 166]) brush.fillRect(0, y, 256, 2);
+const diffuseTexture = new Hilo3d.Texture({ image: swatch });
 
 const portableCoordinateShader = Hilo3d.Shader.shaders['method/portableCoordinates.glsl'];
 if (portableCoordinateShader === undefined) {
@@ -57,9 +74,12 @@ const fragmentShader = `#version 300 es
         void main(void) {
             vec3 diffuse = texture(u_diffuse, hiloTextureUV(v_texcoord0)).rgb;
             diffuseOutput = vec4(diffuse, 1.0);
-            normalOutput = vec4(v_normal, 1.0);
-            positionOutput = vec4(v_fragPos, 1.0);
-            facingOutput = vec4(dot(v_normal, vec3(0.0, 0.0, 1.0)), 0.0, 0.0, 1.0);
+            // Remap signed vectors into the normalized output range before storage.
+            vec3 normal = normalize(v_normal);
+            normalOutput = vec4(normal * 0.5 + 0.5, 1.0);
+            positionOutput = vec4(v_fragPos * 0.2 + 0.5, 1.0);
+            float facing = clamp(normal.z, 0.0, 1.0);
+            facingOutput = vec4(mix(vec3(1.0,0.12,0.04),vec3(0.025,0.025,0.10),facing*facing),1.0);
         }
     `;
 
@@ -72,7 +92,7 @@ Hilo3d.registerUniformBlockBinding('DrawBuffersModelBlock');
 
 function createDrawBufferMaterial(modelBlock: Hilo3d.UniformBuffer): Hilo3d.ShaderMaterial {
     return new Hilo3d.ShaderMaterial({
-        sourceRevision: 'HiloDrawBuffersWebGL2',
+        sourceRevision: 'HiloDrawBuffers.orbit.v2',
         vs: vertexShader,
         fs: fragmentShader,
         uniformBlocks: { DrawBuffersModelBlock: modelBlock },
@@ -91,29 +111,30 @@ function createDrawBufferMaterial(modelBlock: Hilo3d.UniformBuffer): Hilo3d.Shad
 }
 
 const sceneNode = new Hilo3d.Node();
-sceneNode.onUpdate = () => {
-    sceneNode.rotationY += 0.5;
-    sceneNode.rotationX += 0.5;
+const sphere = new Hilo3d.SphereGeometry({ widthSegments: 48, heightSegments: 32 });
+const box = new Hilo3d.BoxGeometry().setAllRectUV([
+    [0, 1],
+    [1, 1],
+    [1, 0],
+    [0, 0]
+]);
+sceneNode.rotationZ = 22;
+sceneNode.onUpdate = dt => {
+    sceneNode.rotationY += dt * 0.014;
+    sceneNode.rotationX = 7 * Math.sin((sceneNode.rotationY * Math.PI) / 180);
 };
-for (let index = 0; index < 20; index++) {
+function place(geometry: Hilo3d.Geometry, x: number, y: number, z: number): Hilo3d.Mesh {
     const modelBlock = Hilo3d.UniformBuffer.fromSchema(modelLayout);
     const modelViewProjection = new Hilo3d.Matrix4();
     const modelView = new Hilo3d.Matrix4();
     const normalMatrix = new Hilo3d.Matrix3();
     const mesh = new Hilo3d.Mesh({
         material: createDrawBufferMaterial(modelBlock),
-        geometry: boxGeometry,
-        x: (Math.random() * 2 - 1) * 5,
-        y: (Math.random() * 2 - 1) * 5,
-        z: (Math.random() * 2 - 1) * 5,
-        rotationX: Math.random() * 360,
-        rotationY: Math.random() * 360,
-        rotationZ: Math.random() * 360
-    });
-    mesh.onUpdate = () => {
-        mesh.rotationY -= 1;
-        mesh.rotationZ += 1;
-    };
+        geometry,
+        x,
+        y,
+        z
+    }).addTo(sceneNode);
     mesh.on('beforeRender', () => {
         camera.getModelProjectionMatrix(mesh, modelViewProjection);
         camera.getModelViewMatrix(mesh, modelView);
@@ -122,13 +143,28 @@ for (let index = 0; index < 20; index++) {
         modelBlock.set('u_modelMatrix', mesh.worldMatrix.elements);
         modelBlock.set('u_normalMatrix', normalMatrix.elements);
     });
-    mesh.setScale(0.2).addTo(sceneNode);
+    return mesh;
 }
+place(sphere, 0, 0, 0).setScale(1.23);
+const segments = 36;
+for (let i = 0; i < segments; i++) {
+    const angle = (i / segments) * Math.PI * 2;
+    const x = Math.cos(angle),
+        z = Math.sin(angle);
+    const tile = place(box, x * 1.82, 0, z * 1.82);
+    tile.rotationY = (-angle * 180) / Math.PI;
+    tile.setScale(0.56, 0.15, 0.25);
+}
+place(sphere, 1.68, 1.1, 0.4).setScale(0.35);
+place(sphere, -1.29, -1.23, -0.3).setScale(0.48);
 
 const renderTarget = renderer.createRenderTarget({
     width: renderer.width,
     height: renderer.height,
-    colorAttachments: Array.from({ length: 4 }, () => ({ format: 'rgba8unorm' as const })),
+    colorAttachments: Array.from({ length: 4 }, () => ({
+        format: 'rgba8unorm' as const,
+        clearValue: { r: 0.003, g: 0.005, b: 0.019, a: 1 }
+    })),
     label: 'DrawBuffers.gbuffer'
 });
 context.onDispose(() => {
@@ -137,11 +173,12 @@ context.onDispose(() => {
     diffuseTexture.destroy();
 });
 
+// ScreenRect's origin is at the bottom left. Show the four attachments in reading order.
 const previewRects = [
-    { x: 0, y: 0, width: 0.5, height: 0.5 },
-    { x: 0.5, y: 0, width: 0.5, height: 0.5 },
     { x: 0, y: 0.5, width: 0.5, height: 0.5 },
-    { x: 0.5, y: 0.5, width: 0.5, height: 0.5 }
+    { x: 0.5, y: 0.5, width: 0.5, height: 0.5 },
+    { x: 0, y: 0, width: 0.5, height: 0.5 },
+    { x: 0.5, y: 0, width: 0.5, height: 0.5 }
 ] as const;
 previewRects.forEach((rect, index) => {
     stage.addChild(
@@ -158,5 +195,6 @@ stage.onUpdate = deltaTime => {
         renderTarget.resize(renderer.width, renderer.height);
     }
     sceneNode.traverseUpdate(deltaTime);
-    renderer.renderToTarget(renderTarget, sceneNode, camera, false);
+    // Enable per-mesh beforeRender hooks so every draw receives its model block.
+    renderer.renderToTarget(renderTarget, sceneNode, camera, true);
 };

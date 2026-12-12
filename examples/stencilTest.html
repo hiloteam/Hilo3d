@@ -4,11 +4,23 @@
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title>Stencil Masking — Hilo3D</title>
-        <link rel="stylesheet" type="text/css" href="./example.css" />
+        <link rel="stylesheet" href="./example.css" />
     </head>
     <body>
         <div id="container"></div>
-
+        <div class="demoControls">
+            <label for="opening">Night</label>
+            <input
+                type="range"
+                id="opening"
+                min="0"
+                max="2.3"
+                step="0.01"
+                value="0.71"
+                aria-label="Sunset aperture radius"
+            />
+            <label for="opening">Sunset</label>
+        </div>
         <script type="module" src="./stencilTest.ts"></script>
     </body>
 </html>

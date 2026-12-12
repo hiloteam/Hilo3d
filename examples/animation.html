@@ -4,11 +4,48 @@
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title>Animation Blending — Hilo3D</title>
-        <link rel="stylesheet" type="text/css" href="./example.css" />
+        <link rel="stylesheet" href="./animation.css" />
     </head>
     <body>
-        <div id="container"></div>
-
+        <div id="container" aria-label="Rabbit meadow. Drag to orbit or scroll to zoom."></div>
+        <section aria-labelledby="title" class="panel">
+            <header>
+                <span>Motion studio</span>
+                <h1 id="title">Meadow hop</h1>
+            </header>
+            <p id="motion-status" aria-live="polite">Locomotion</p>
+            <div id="motion-buttons"></div>
+            <div class="sliders">
+                <label
+                    >Speed<input
+                        aria-label="Speed"
+                        type="range"
+                        min="0"
+                        max="2.4"
+                        step="0.01"
+                        value="0"
+                /></label>
+                <label
+                    >Playback rate<input
+                        aria-label="Playback rate"
+                        type="range"
+                        min="0.5"
+                        max="1.5"
+                        step="0.05"
+                        value="1"
+                /></label>
+                <label
+                    >Head attention<input
+                        aria-label="Head attention"
+                        type="range"
+                        min="-1"
+                        max="1"
+                        step="0.01"
+                        value="0"
+                /></label>
+            </div>
+            <p class="hint">Blend the three gaits with Speed. Try Attack to light up the flower.</p>
+        </section>
         <script type="module" src="./animation.ts"></script>
     </body>
 </html>

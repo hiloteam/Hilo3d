@@ -5,129 +5,135 @@
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <meta
             name="description"
-            content="Browse Hilo3D examples running on the WebGL 2 and WebGPU rendering backends."
+            content="Browse interactive Hilo3D examples, switch between WebGPU and WebGL 2, and explore the TypeScript behind each scene."
         />
         <title>Hilo3D Examples</title>
+        <link rel="icon" href="../website/mark.svg" type="image/svg+xml" />
         <link rel="stylesheet" href="./list.css" />
     </head>
     <body>
         <header class="galleryHeader">
             <div class="brand">
                 <button
-                    class="sidebarToggle"
+                    class="iconButton sidebarToggle"
                     id="sidebarToggle"
                     type="button"
                     aria-label="Open example navigation"
                     aria-controls="gallerySidebar"
                     aria-expanded="false"
                 >
-                    ☰
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M3 6h18M3 12h18M3 18h18" />
+                    </svg>
                 </button>
-                <div class="brandMark" aria-hidden="true">H3</div>
-                <div class="brandText">
-                    <h1 class="brandTitle">Hilo3D Examples</h1>
-                    <p class="brandSubtitle">One renderer, two portable backends</p>
-                </div>
+                <a href="../" aria-label="Hilo3D home"
+                    ><img src="../website/mark.svg" alt="" width="34" height="34" />Hilo3D</a
+                >
+                <h1>Examples</h1>
             </div>
             <div class="headerActions">
                 <nav class="siteLinks" aria-label="Site navigation">
-                    <a href="../">Home</a>
                     <a href="../docs/">Docs</a>
                     <a href="../docs/modules/Hilo3d.html">API</a>
+                    <a href="../editor/"
+                        >Editor
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M5 19 19 5M6 5h13v13" /></svg
+                    ></a>
+                    <a href="https://github.com/hiloteam/Hilo3d" target="_blank" rel="noreferrer"
+                        >GitHub
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M5 19 19 5M6 5h13v13" /></svg
+                    ></a>
                 </nav>
-                <label class="backendControl" for="backendSelect">
-                    <span>Preferred backend</span>
+                <label class="backendControl dropdown" for="backendSelect">
                     <select id="backendSelect" aria-label="Graphics backend">
                         <option value="webgl2">WebGL 2</option>
                         <option value="webgpu">WebGPU</option>
                     </select>
                 </label>
-                <a
-                    class="repositoryLink"
-                    href="https://github.com/hiloteam/Hilo3d"
-                    target="_blank"
-                    rel="noreferrer"
-                >
-                    GitHub
-                </a>
             </div>
         </header>
-
         <main class="galleryLayout">
             <aside class="gallerySidebar" id="gallerySidebar" aria-label="Example navigation">
-                <div class="sidebarInner">
-                    <div class="searchArea">
-                        <div class="catalogMode" role="group" aria-label="Example collection">
-                            <button
-                                class="catalogModeButton"
-                                id="featuredMode"
-                                type="button"
-                                aria-pressed="true"
-                            >
-                                Highlights
-                            </button>
-                            <button
-                                class="catalogModeButton"
-                                id="allMode"
-                                type="button"
-                                aria-pressed="false"
-                            >
-                                All examples
-                            </button>
-                        </div>
-                        <label class="searchLabel" for="exampleSearch">Find an example</label>
+                <div class="searchArea">
+                    <div class="catalogMode" role="group" aria-label="Example collection">
+                        <button id="featuredMode" type="button" aria-pressed="true">
+                            Highlights
+                        </button>
+                        <button id="allMode" type="button" aria-pressed="false">
+                            All examples
+                        </button>
+                    </div>
+                    <label class="searchBox">
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <circle cx="10" cy="10" r="7" />
+                            <path d="m15 15 6 6" />
+                        </svg>
                         <input
-                            class="searchInput"
                             id="exampleSearch"
                             type="search"
-                            placeholder="Geometry, PBR, loader…"
+                            aria-label="Find an example"
+                            placeholder="Search examples…"
                             autocomplete="off"
                         />
-                        <div class="searchMeta">
-                            <span id="exampleCount" role="status" aria-live="polite"></span>
-                            <span><kbd>/</kbd> to search</span>
+                        <kbd>/</kbd>
+                    </label>
+                    <div class="filterRow">
+                        <div class="dropdown">
+                            <select id="categorySelect" aria-label="Topic">
+                                <option value="all">All topics</option>
+                            </select>
                         </div>
-                        <label class="searchLabel filterLabel" for="categorySelect">Topic</label>
-                        <select class="categorySelect" id="categorySelect">
-                            <option value="all">All topics</option>
-                        </select>
-                        <div class="filterActions">
-                            <label class="compatibleControl">
-                                <input id="compatibleOnly" type="checkbox" />
-                                Selected backend only
-                            </label>
-                            <button id="clearFilters" type="button">Reset</button>
-                        </div>
+                        <button id="clearFilters" type="button">Reset</button>
                     </div>
-                    <nav
-                        class="exampleNavigation"
-                        id="exampleNavigation"
-                        aria-label="Examples"
-                    ></nav>
+                    <div class="filterRow">
+                        <span id="exampleCount" role="status" aria-live="polite"></span>
+                        <label
+                            class="compatibleControl"
+                            title="Show only examples for the selected backend"
+                            ><input id="compatibleOnly" type="checkbox" />Compatible only</label
+                        >
+                    </div>
                 </div>
+                <nav class="exampleNavigation" id="exampleNavigation" aria-label="Examples"></nav>
             </aside>
-
             <section class="viewer" aria-labelledby="currentTitle">
                 <div class="viewerToolbar">
                     <div class="viewerIdentity">
                         <div class="viewerMeta">
-                            <span class="viewerCategory" id="currentCategory"></span>
-                            <span class="viewerBackend" id="currentBackend"></span>
+                            <span id="currentCategory"></span><span id="currentBackend"></span>
                         </div>
-                        <h2 class="viewerTitle" id="currentTitle">Loading example…</h2>
+                        <h2 class="viewerTitle" id="currentTitle" tabindex="-1">
+                            Loading example…
+                        </h2>
                         <p class="viewerDescription" id="currentDescription"></p>
                     </div>
                     <div class="viewerActions">
                         <a
-                            class="viewerAction viewerActionSource"
+                            class="viewerAction"
                             id="viewSource"
                             target="_blank"
                             rel="noreferrer"
+                            aria-label="View source"
+                            title="View TypeScript on GitHub"
                         >
-                            Source
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                                <path d="m7 7-5 5 5 5m10-10 5 5-5 5m-3-14-4 18" /></svg
+                            ><span>Source</span>
                         </a>
-                        <a class="viewerAction" id="openExample" target="_blank" rel="noreferrer">
-                            Open
+                        <a
+                            class="viewerAction"
+                            id="openExample"
+                            target="_blank"
+                            rel="noreferrer"
+                            aria-label="Open in a new tab"
+                            title="Open in a new tab"
+                        >
+                            <span>Open demo</span
+                            ><svg viewBox="0 0 24 24" aria-hidden="true">
+                                <path d="M5 19 19 5M6 5h13v13" />
+                            </svg>
                         </a>
                     </div>
                 </div>
@@ -145,15 +151,97 @@
                         data-state="loading"
                         aria-live="polite"
                     >
-                        <span class="loadingIndicator" id="frameStatusText">Loading example…</span>
-                        <button class="viewerAction retryExample" id="retryExample" type="button">
+                        <span id="frameStatusText">Loading example…</span>
+                        <button class="viewerAction" id="retryExample" type="button" hidden>
                             Retry
                         </button>
                     </div>
                 </div>
+                <div class="playerBar">
+                    <div class="stepControls">
+                        <button
+                            id="previous"
+                            class="iconButton"
+                            aria-label="Previous example"
+                            title="Previous example"
+                        >
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                                <path d="m15 6-6 6 6 6" />
+                            </svg>
+                        </button>
+                        <span id="position"></span>
+                        <button
+                            id="next"
+                            class="iconButton"
+                            aria-label="Next example"
+                            title="Next example"
+                        >
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                                <path d="m9 6 6 6-6 6" />
+                            </svg>
+                        </button>
+                    </div>
+                    <div class="playerTools">
+                        <button
+                            class="iconButton"
+                            id="reload"
+                            aria-label="Restart example"
+                            title="Restart example"
+                        >
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                                <path d="M3.5 10a8.4 8.4 0 1 1 .9 6M3.5 4v6h6" />
+                            </svg>
+                        </button>
+                        <button
+                            class="iconButton"
+                            id="share"
+                            aria-label="Copy example link"
+                            title="Copy example link"
+                        >
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                                <path
+                                    d="m9 15 6-6M7 10l-2 2a5 5 0 0 0 7 7l2-2M17 14l2-2a5 5 0 0 0-7-7l-2 2"
+                                />
+                            </svg>
+                        </button>
+                        <span id="shareStatus" role="status"></span>
+                        <button
+                            class="iconButton"
+                            id="expand"
+                            aria-label="Expand viewer"
+                            title="Expand viewer"
+                            aria-pressed="false"
+                        >
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                                <path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6" />
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+                <section class="picks" aria-labelledby="picksTitle">
+                    <div class="picksHeading">
+                        <h3 id="picksTitle">Explore more</h3>
+                        <div>
+                            <button class="iconButton" id="backPicks" aria-label="Scroll back">
+                                <svg viewBox="0 0 24 24" aria-hidden="true">
+                                    <path d="M20 12H4m7-7-7 7 7 7" />
+                                </svg>
+                            </button>
+                            <button
+                                class="iconButton"
+                                id="forwardPicks"
+                                aria-label="Scroll forward"
+                            >
+                                <svg viewBox="0 0 24 24" aria-hidden="true">
+                                    <path d="M4 12h16m-7-7 7 7-7 7" />
+                                </svg>
+                            </button>
+                        </div>
+                    </div>
+                    <div id="suggestions"></div>
+                </section>
             </section>
         </main>
-
         <button
             class="sidebarBackdrop"
             id="sidebarBackdrop"

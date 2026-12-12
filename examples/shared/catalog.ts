@@ -70,7 +70,7 @@ export const EXAMPLE_CATEGORIES = [
     {
         id: 'loaders',
         label: 'Loaders & tools',
-        description: 'Asset loaders, cloning, progress reporting, and the glTF viewer.'
+        description: 'Asset loaders, progress reporting, and the glTF viewer.'
     },
     {
         id: 'physics',
@@ -99,6 +99,35 @@ export interface ExampleCatalogEntry {
     readonly searchText: string;
 }
 
+// The sidebar groups these by topic. Quick Start shows the same selection
+// in this order, beginning with the three scenes linked from the homepage.
+export const HIGHLIGHT_IDS: readonly string[] = [
+    'quickStart',
+    'gaussian_splatting',
+    'particle_gpu_nebula',
+    'pointLight',
+    'audio_piano',
+    'raycast',
+    'rain_tea_garden',
+    'physics/rapier_character',
+    'screen_space_reflections_palace',
+    'custom_anim_state',
+    'snow',
+    'geometry_custom',
+    'areaLight',
+    '2d_sorting_town',
+    'mesh_picker',
+    'stencilTest',
+    'mat1_soft_matter',
+    'canvas_texture',
+    'meshlet_strata',
+    '2d_sprite_animation',
+    'normal_map',
+    'geometry_instanced',
+    'dynamic_global_illumination_atelier',
+    'tidepost_harbor'
+];
+
 const CATEGORY_ORDER = new Map(
     EXAMPLE_CATEGORIES.map((category, index) => [category.id, index] as const)
 );
@@ -108,7 +137,7 @@ interface ExampleDefinition {
     readonly title: string;
     readonly description: string;
     readonly category: ExampleCategoryId;
-    readonly featured?: boolean;
+    readonly keywords?: string;
     readonly backend?: CatalogBackend;
 }
 
@@ -118,15 +147,13 @@ const EXAMPLE_DEFINITIONS: Readonly<Record<string, ExampleDefinition>> = {
         title: 'Tidepost Harbor / 潮汐邮港',
         description:
             'Orbit a Blender-built harbor and watch complete HLOD proxies give way to detailed waterfront cells as the camera approaches.',
-        category: 'rendering',
-        featured: true
+        category: 'rendering'
     },
     'meshlet_strata.html': {
         title: 'STRATA / 风蚀石庭',
         description:
             'Explore a Blender-authored sandstone ring garden with layered relief, adaptive meshlet LOD and bounded geometry streaming from distant silhouettes to close surface detail.',
         category: 'rendering',
-        featured: true,
         backend: 'webgpu'
     },
     'asset_streaming.html': {
@@ -139,15 +166,13 @@ const EXAMPLE_DEFINITIONS: Readonly<Record<string, ExampleDefinition>> = {
         title: 'Maple Afternoon — Y Sorting',
         description:
             'Guide an A* courier through an ImageGen-authored pixel town while foot-Y ordering keeps buildings, trees, and the walker correctly layered.',
-        category: '2d',
-        featured: true
+        category: '2d'
     },
     '2d_sprite_animation.html': {
         title: 'Luminous Garden — Sprite Animation',
         description:
             'Explore a painted celestial garden with an eight-frame moth, frame scrubbing, tint, scale, reflections, and three-camera 2D/3D composition.',
-        category: '2d',
-        featured: true
+        category: '2d'
     },
     '2d_sprite_batch.html': {
         title: 'Stardust Atelier — Sprite Batching',
@@ -171,65 +196,58 @@ const EXAMPLE_DEFINITIONS: Readonly<Record<string, ExampleDefinition>> = {
         title: 'The Travel Bureau — Nine-Slice UI',
         description:
             'Resize atlas-backed nine-slice panels and four-state buttons, inspect the source grid and cut lines, and unlock new destinations.',
-        category: '2d',
-        featured: true
-    },
-    'MultiSampledRenderbuffers.html': {
-        title: 'Multisample Antialiasing',
-        description: 'Render geometric edges with the portable multisampled forward pipeline.',
-        category: 'rendering'
+        category: '2d'
     },
     'animation.html': {
         title: 'Animation Blending',
-        description: 'Blend animation clips and inspect layered motion on a procedural character.',
-        category: 'animation',
-        featured: true
+        description:
+            'Blend a meadow rabbit’s walk, run and idle poses. Try Attack to light up the flower.',
+        category: 'animation'
     },
     'areaLight.html': {
-        title: 'Area Lights',
-        description: 'Illuminate a PBR surface with a rectangular area light.',
+        title: 'Silver Iris — Area Lights',
+        keywords: '金属光圈 面光源 矩形光',
+        description:
+            'Explore how six rectangular lights reflect across the moving blades of a polished metal iris.',
         category: 'lighting'
     },
     'audio_piano.html': {
         title: 'NOCTURNE — 魔法钢琴',
         description:
             'Play the supplied Call of Silence piano score with blue bioluminescent plumes, procedural shaders, spatial voices and convolution reverb, or import a local MIDI arrangement.',
-        category: 'audio',
-        featured: true
+        category: 'audio'
     },
     'bloom.html': {
         title: 'Bloom',
         description:
             'Compare engine HDR Bloom against the same raw scene in a WebGPU nocturne driven by 32,768 compute-simulated fireflies around an eclipse shrine.',
         category: 'post-processing',
-        featured: true,
         backend: 'webgpu'
     },
     'cameraHelper.html': {
         title: 'Camera Frustum Helper',
-        description: 'Inspect a second camera and its frustum with the public CameraHelper.',
+        description:
+            'Look through a second camera as its frustum sweeps across a ring of markers. Compare the inset with the orbit view.',
         category: 'interaction'
     },
     'canvas_texture.html': {
-        title: 'Canvas Texture Dashboard',
+        title: 'Ringed Planet — Dynamic Textures',
+        keywords: '行星 纹理更新',
         description:
-            'Draw a Canvas 2D dashboard at up to 30 Hz and upload its texture only when the canvas changes.',
-        category: 'textures',
-        featured: true
+            'Paint a ringed planet with Canvas and a DataTexture. Compare full uploads with updating only the water.',
+        category: 'textures'
     },
     'cascaded_shadows.html': {
         title: 'Little Sunshine — Toy Shadow Garden',
         description:
             'Explore a rounded plastic toy town with a windmill, lighthouse and miniature train. Compare single-map and four-cascade shadows at the same shadow-texel budget.',
-        category: 'lighting',
-        featured: true
+        category: 'lighting'
     },
     'clustered_forward_plus_lumen.html': {
         title: 'Lumen — A Clustered Forward+ Light Sculpture',
         description:
             'Illuminate rounded resin sculptures and sixteen gallery fins with up to 192 lights, four sweeping moving heads, three palettes, and GPU clustered shading.',
         category: 'lighting',
-        featured: true,
         backend: 'webgpu'
     },
     'clustered_forward_plus_sponza.html': {
@@ -256,7 +274,6 @@ const EXAMPLE_DEFINITIONS: Readonly<Record<string, ExampleDefinition>> = {
         title: 'Pelagia / 浮光水母 — 3D Gaussian Splatting',
         description:
             'Explore a luminous jellyfish in motion, reveal its Gaussian splats, switch to a scanned seashell or open local PLY, SPLAT and SPZ files.',
-        featured: true,
         category: 'compute',
         backend: 'webgpu'
     },
@@ -272,7 +289,6 @@ const EXAMPLE_DEFINITIONS: Readonly<Record<string, ExampleDefinition>> = {
         description:
             'Drive 65,536 GPU bodies through aurora, stars, cyber dunes, meteor-wake force fields, boundary collisions, and indirect glow rendering.',
         category: 'compute',
-        featured: true,
         backend: 'webgpu'
     },
     'compute_raytracing.html': {
@@ -283,20 +299,22 @@ const EXAMPLE_DEFINITIONS: Readonly<Record<string, ExampleDefinition>> = {
         backend: 'webgpu'
     },
     'custom_anim_state.html': {
-        title: 'Custom Animation Tracks',
+        title: 'Koi Pond — Custom Animation Tracks',
+        keywords: '锦鲤 荷塘',
         description:
-            'Animate a texture atlas through typed custom animation state and UV transforms.',
+            'Animate a pair of koi with typed animation tracks that step through a procedural texture atlas.',
         category: 'animation'
     },
     'depthTexture.html': {
         title: 'Depth Texture',
-        description: 'Sample a render-target depth attachment and display its depth values.',
+        description:
+            'Read a spiral staircase from its depth texture. Color bands reveal the distance from the camera.',
         category: 'rendering'
     },
     'drawBuffers.html': {
         title: 'Multiple Render Targets',
         description:
-            'Write several fragment outputs in one pass and inspect each color attachment.',
+            'Compare color, normals, position and facing direction written in one pass to four render targets.',
         category: 'rendering'
     },
     'dynamic_global_illumination_atelier.html': {
@@ -304,7 +322,6 @@ const EXAMPLE_DEFINITIONS: Readonly<Record<string, ExampleDefinition>> = {
         description:
             'Explore a warm original room by day and lamplight, with DDGI color bounce, an opening door, wall-color changes, and a movable reading lamp.',
         category: 'lighting',
-        featured: true,
         backend: 'webgpu'
     },
     'rain_tea_garden.html': {
@@ -312,77 +329,62 @@ const EXAMPLE_DEFINITIONS: Readonly<Record<string, ExampleDefinition>> = {
         description:
             'Visit a Blender-authored anime garden after the rain: warm tea-house light, DDGI color bounce, shadowed mist, fallen-petal decals and layered transparent glass under morning or evening light.',
         category: 'lighting',
-        featured: true,
         backend: 'webgpu'
-    },
-    'fog.html': {
-        title: 'Distance Fog',
-        description: 'Observe distance-based fog blending across textured objects.',
-        category: 'materials'
-    },
-    'frustum_test.html': {
-        title: 'Frustum Culling',
-        description:
-            'Orbit a field of 700 meshes to inspect camera-frustum visibility and draw counts.',
-        category: 'advanced'
     },
     'geometry_color.html': {
         title: 'Vertex Colors',
-        description: 'Interpolate per-vertex RGB colors across a plane.',
+        description:
+            'Interpolate vertex colors across a plane folded into a spectral Möbius ribbon.',
         category: 'geometry'
     },
     'geometry_custom.html': {
-        title: 'Custom & Interleaved Geometry',
-        description: 'Compare separate attribute arrays with interleaved position and UV buffers.',
+        title: 'Twin Foxes — Interleaved Geometry',
+        keywords: '双色狐狸 狐狸 交错缓冲',
+        description:
+            'Compare the same faceted fox built with separate or interleaved position and UV buffers. Switch to wireframe to inspect the topology.',
         category: 'geometry'
     },
     'geometry_dynamic.html': {
         title: 'Dynamic Vertex Deformation',
-        description: 'Animate a box vertex and update its normals and vertex buffer in place.',
+        description:
+            'Animate the center vertex of a pleated star and update its normals and vertex buffer in place.',
         category: 'geometry'
     },
     'geometry_dynamic2.html': {
         title: 'Dynamic Buffer Replacement',
-        description: 'Swap vertex, index, and normal buffers between four shapes on the same mesh.',
+        description:
+            'Switch a faceted gem between four shapes by replacing vertex, index and normal buffers on one mesh.',
         category: 'geometry'
     },
     'geometry_instanced.html': {
-        title: 'Geometry Instanced',
+        title: 'Wave Field — Instanced Geometry',
+        keywords: '粒子波浪 实例化',
         description:
-            'Render a deterministic wave of shared spheres through portable instanced batches.',
-        category: 'geometry',
-        featured: true
+            'Animate a wave of colored spheres with shared geometry and portable instanced batches.',
+        category: 'geometry'
     },
     'geometry_merge.html': {
         title: 'Geometry Merging',
-        description: 'Bake transformed boxes, spheres, and planes into a single geometry.',
+        description:
+            'Build a clockwork flower by merging transformed petals and beads into a single geometry.',
         category: 'geometry'
     },
     'geometry_primitives.html': {
         title: 'Geometry Primitives',
         description:
-            'Compare built-in box and sphere meshes with a custom line-mode ring in one polished scene.',
-        category: 'geometry',
-        featured: true
+            'Build a miniature orrery with a jade cube, orbiting spheres, line rings and distance fog.',
+        category: 'geometry'
     },
     'glTFViewer/index.html': {
         title: 'glTF Viewer',
         description: 'Load glTF 2.0 models from a URL, files, or a dropped folder.',
-        category: 'loaders',
-        featured: true
-    },
-    'gltf_light.html': {
-        title: 'glTF Punctual Lights',
-        description:
-            'Load KHR_lights_punctual lighting alongside a procedural PBR comparison scene.',
-        category: 'lighting'
+        category: 'loaders'
     },
     'gltf_material_extensions.html': {
         title: 'Khronos Layered Material Gallery',
         description:
             'Inspect four curated Khronos glTF assets with anisotropy, clearcoat, iridescence, transmission and thickness-aware volume.',
-        category: 'materials',
-        featured: true
+        category: 'materials'
     },
     'ground_truth_ambient_occlusion.html': {
         title: 'The Silent Dragon — Ground-truth Ambient Occlusion',
@@ -391,7 +393,7 @@ const EXAMPLE_DEFINITIONS: Readonly<Record<string, ExampleDefinition>> = {
         category: 'post-processing'
     },
     'gtao_acceptance_lab.html': {
-        title: 'GTAO Acceptance Lab',
+        title: 'GTAO — Contact & Edge Lab',
         description:
             'Validate contact scale, thin geometry, depth edges, normal detail, material response, and temporal rejection in a deterministic dual-backend GTAO fixture.',
         category: 'advanced'
@@ -407,49 +409,36 @@ const EXAMPLE_DEFINITIONS: Readonly<Record<string, ExampleDefinition>> = {
             'Animate the official Miku sample with eight motions, pointer follow, physics, and close-up views through the shared WebGL 2 and WebGPU renderer.',
         category: 'animation'
     },
-    'loader/glTF_clone.html': {
-        title: 'glTF Cloning',
-        description:
-            'Clone a loaded glTF scene while retaining its geometry and material references.',
-        category: 'loaders'
-    },
     'loader/glTF_loader.html': {
         title: 'glTF Loading',
-        description: 'Load and compare animated glTF assets with scene helpers.',
-        category: 'loaders'
-    },
-    'loader/loader_progress.html': {
-        title: 'Loading Progress',
-        description: 'Track glTF asset loading progress before interacting with the loaded scene.',
+        description:
+            'Track loading progress and compare embedded cameras, transparency and punctual lights across glTF models.',
         category: 'loaders'
     },
     'loader/shader/shader_loader.html': {
         title: 'Shader File Loading',
-        description: 'Load external GLSL vertex and fragment files into a ShaderMaterial.',
+        description:
+            'Load an external vertex and fragment shader to animate a rippling ribbon of light.',
         category: 'loaders'
     },
     'mat1_soft_matter.html': {
         title: 'Soft Matter — 光的触感',
         description:
             'Explore velvet sheen, backlit amber petals and ivory subsurface wax in a sculptural gallery, with live material comparisons and close-up views.',
-        category: 'materials',
-        featured: true
+        category: 'materials'
     },
     'mesh_picker.html': {
-        title: 'GPU Mesh Picking',
-        description: 'Pick visible parts of a glTF model through the GPU-backed MeshPicker.',
-        category: 'interaction',
-        featured: true
-    },
-    'mouse_event.html': {
-        title: 'Mesh Pointer Events',
-        description: 'Interact with layered meshes through engine pointer events and hit testing.',
+        title: 'Porcelain Robot — GPU Mesh Picking',
+        keywords: '陶瓷机器人 拾取',
+        description:
+            'Click a robot part to select it with MeshPicker. Shift-click to add or remove parts.',
         category: 'interaction'
     },
     'normal_map.html': {
-        title: 'Normal Mapping',
+        title: 'Brass Compass — Normal Mapping',
+        keywords: '黄铜罗盘 法线贴图',
         description:
-            'Compare surface detail under a moving point light using a tangent-space normal map.',
+            'Adjust a procedural normal map to see a fine engraving come into relief under moving light.',
         category: 'materials'
     },
     'particle_collision_theatre.html': {
@@ -462,15 +451,14 @@ const EXAMPLE_DEFINITIONS: Readonly<Record<string, ExampleDefinition>> = {
         title: 'Elemental Forge — Molten Light',
         description:
             'Molten light rises through a brass instrument: eight emission shapes, fine embers, cold mineral dust, and a calibrated circular plinth.',
-        category: 'particles',
-        featured: true
+        category: 'particles'
     },
     'particle_gpu_nebula.html': {
         title: 'Event Horizon — WebGPU Particle Nebula',
+        keywords: '事件视界 黑洞 星云',
         description:
             'A copper accretion disk surrounds a dark core, with glacial dust, WebGPU simulation and resident event routing, plus portable stateless stars.',
         category: 'particles',
-        featured: true,
         backend: 'webgpu'
     },
     'particle_noise_fields.html': {
@@ -489,15 +477,13 @@ const EXAMPLE_DEFINITIONS: Readonly<Record<string, ExampleDefinition>> = {
         title: 'PBR Material Lab',
         description:
             'Read metallic and roughness response across a controlled 30-sample HDR material studio.',
-        category: 'materials',
-        featured: true
+        category: 'materials'
     },
     'pbr_layered_materials.html': {
         title: 'Layered PBR Studio',
         description:
             'Toggle anisotropy, clearcoat, transmission and volume across a cinematic engine-owned HDR material studio.',
-        category: 'materials',
-        featured: true
+        category: 'materials'
     },
     'physics/rapier2d_marble.html': {
         title: 'Marble works — 2D Physics Machine',
@@ -509,8 +495,7 @@ const EXAMPLE_DEFINITIONS: Readonly<Record<string, ExampleDefinition>> = {
         title: 'Impulse garden — Rigid Body Studies',
         description:
             'Start a 29-domino chain reaction, launch a CCD projectile into a stacked tower, and apply impulses to compound bodies in a porcelain-and-brass physics garden.',
-        category: 'physics',
-        featured: true
+        category: 'physics'
     },
     'physics/rapier_bridge.html': {
         title: 'Suspension atelier — Loads & Constraints',
@@ -522,8 +507,7 @@ const EXAMPLE_DEFINITIONS: Readonly<Record<string, ExampleDefinition>> = {
         title: 'Clockwork courier — Character Controller',
         description:
             'Guide a porcelain courier through a miniature obstacle course using collision-constrained character motion, stair assistance, jumping and visible scene queries.',
-        category: 'physics',
-        featured: true
+        category: 'physics'
     },
     'physics/rapier_joints.html': {
         title: 'Kinetic engine — Coupled Mechanisms',
@@ -538,9 +522,10 @@ const EXAMPLE_DEFINITIONS: Readonly<Record<string, ExampleDefinition>> = {
         category: 'physics'
     },
     'pointLight.html': {
-        title: 'Point Light',
+        title: 'Firefly Pond — Point Lights',
+        keywords: '萤火莲池 萤火虫 莲花 点光源',
         description:
-            'Orbit three colored point lights around a reflective sculpture with dynamic shadows.',
+            'Follow three fireflies around a pearl lotus as their light plays across the rippled pool.',
         category: 'lighting'
     },
     'post_process.html': {
@@ -551,42 +536,28 @@ const EXAMPLE_DEFINITIONS: Readonly<Record<string, ExampleDefinition>> = {
     },
     'quickStart.html': {
         title: 'Quick Start',
-        description: 'Create a stage, camera, lights, and an animated PBR mesh.',
-        category: 'getting-started',
-        featured: true
+        description:
+            'Build a floating puzzle cube with a perspective camera, glossy PBR tiles and a glowing core.',
+        category: 'getting-started'
     },
     'raycast.html': {
-        title: 'Raycast Hit Points',
-        description: 'Move the pointer over rotating meshes to see projected intersection points.',
-        category: 'interaction'
-    },
-    'raycast_node.html': {
-        title: 'Raycast Scene Nodes',
-        description: 'Click a stack of planes to remove intersected nodes in depth order.',
+        title: 'Crystal Wings — Raycasting & Pointer Events',
+        keywords: '水晶蝴蝶 射线',
+        description:
+            'Hover over a crystal butterfly to trace the hit point. Tap a wing to reveal the depth order of its facets.',
         category: 'interaction'
     },
     'renderTarget.html': {
-        title: 'Render to Texture',
+        title: 'Render Targets & MSAA',
         description:
-            'Render a box into an offscreen target and use its color attachment as a texture.',
+            'Compare the same offscreen scene rendered with one sample and four samples per pixel. Zoom in to see the edges.',
         category: 'rendering'
-    },
-    'resourceManagerTest.html': {
-        title: 'Resource Lifetime Diagnostics',
-        description: 'Replace meshes and inspect tracked, active, and pending GPU resources.',
-        category: 'advanced'
-    },
-    'sRGB.html': {
-        title: 'sRGB Color Space',
-        description: 'Compare linear and sRGB interpretation of the same source image.',
-        category: 'textures'
     },
     'screen_space_global_illumination_chapel.html': {
         title: 'Prismatic Vespers — Screen-space Global Illumination',
         description:
             'Enter a procedural brutalist chapel where portable stochastic SSGI transports cyan, vermilion, violet, and warm emissive radiance across pale stone.',
-        category: 'post-processing',
-        featured: true
+        category: 'post-processing'
     },
     'screen_space_reflections_palace.html': {
         title: 'Afterimage — Screen-space Reflections',
@@ -598,15 +569,14 @@ const EXAMPLE_DEFINITIONS: Readonly<Record<string, ExampleDefinition>> = {
     'local_reflections_gallery.html': {
         title: 'Adjacent — Local Reflections',
         description:
-            'Explore two connected rooms with budgeted HDR reflection captures, parallax correction, probe blending and roughness filtering.',
+            'Explore two connected rooms with a cloned glTF model, budgeted HDR reflection captures, parallax correction, probe blending and roughness filtering.',
         category: 'post-processing'
     },
     'scriptable_pipeline.html': {
         title: 'Scriptable Pipeline',
         description:
             'Shape a sculptural gallery with portable highlight extraction, separable bloom, and depth-aware spectral finishing. Compare the result and inspect color, bloom, depth, and contours.',
-        category: 'post-processing',
-        featured: true
+        category: 'post-processing'
     },
     'shaderToy.html': {
         title: 'ShaderToy',
@@ -621,7 +591,8 @@ const EXAMPLE_DEFINITIONS: Readonly<Record<string, ExampleDefinition>> = {
     },
     'shadow.html': {
         title: 'Directional & Spot Shadows',
-        description: 'Compare shadow-casting objects under directional and spot lights.',
+        description:
+            'Compare sunlight and twin spotlights in a terracotta courtyard. Adjust the cone edge and watch the shadows move.',
         category: 'lighting'
     },
     'shadow_residency_sanctum.html': {
@@ -632,9 +603,10 @@ const EXAMPLE_DEFINITIONS: Readonly<Record<string, ExampleDefinition>> = {
         backend: 'webgpu'
     },
     'snow.html': {
-        title: 'Instanced Snow',
+        title: 'Winter Lights — Instanced Snow',
+        keywords: '极光雪夜 雪景 飘雪',
         description:
-            'Animate 10,000 billboards with per-instance attributes in a portable vertex shader.',
+            'Watch snow drift over a lantern-lit forest. One instanced billboard geometry carries 10,000 flakes.',
         category: 'particles'
     },
     'sphericalHarmonics.html': {
@@ -642,16 +614,11 @@ const EXAMPLE_DEFINITIONS: Readonly<Record<string, ExampleDefinition>> = {
         description: 'Use nine environment irradiance coefficients to light a grid of PBR spheres.',
         category: 'lighting'
     },
-    'spotLight.html': {
-        title: 'Spotlight & Shadows',
-        description:
-            'Inspect a directional light cone and its shadows on a loaded model and floor.',
-        category: 'lighting'
-    },
     'stencilTest.html': {
-        title: 'Stencil Masking',
+        title: 'Sunset Portal — Stencil Masking',
+        keywords: '日落 星夜 模板遮罩',
         description:
-            'Use a stencil mask to control where overlapping textured geometry is visible.',
+            'Slide between night and sunset inside a portal cut out by the stencil buffer.',
         category: 'rendering'
     },
     'stormfront_observatory.html': {
@@ -659,7 +626,6 @@ const EXAMPLE_DEFINITIONS: Readonly<Record<string, ExampleDefinition>> = {
         description:
             'Unseal a gilded Khronos dragon beneath a Rayleigh–Mie–ozone storm sky with GPU histogram exposure, temporal half-resolution clouds, cloud shadows, aerial perspective, and froxel light shafts.',
         category: 'lighting',
-        featured: true,
         backend: 'webgpu'
     },
     'temporal_aa_observatory.html': {
@@ -671,33 +637,14 @@ const EXAMPLE_DEFINITIONS: Readonly<Record<string, ExampleDefinition>> = {
     },
     'textureLod.html': {
         title: 'Explicit Texture LOD',
-        description: 'Choose mip levels explicitly while sampling an environment texture.',
-        category: 'textures'
-    },
-    'texture_data.html': {
-        title: 'Raw Data Texture',
-        description: 'Construct a small texture directly from a typed pixel array.',
-        category: 'textures'
-    },
-    'texture_image_release.html': {
-        title: 'Texture Image Release',
         description:
-            'Release decoded images after upload and periodically replace the source texture.',
-        category: 'advanced'
-    },
-    'transparent.html': {
-        title: 'Transparent Materials',
-        description: 'Compare alpha blending and render order across overlapping colored boxes.',
-        category: 'materials'
-    },
-    'update_sub_texture.html': {
-        title: 'Partial Texture Updates',
-        description: 'Upload changing image regions without replacing the full texture.',
+            'Set the mip level of a detailed moonlit illustration and inspect the loss of fine detail.',
         category: 'textures'
     },
     'uv_map.html': {
         title: 'UV Mapping',
-        description: 'Visualize texture coordinates on a plane and an animated glTF model.',
+        description:
+            'Trace UV edges from a moving model onto its texture atlas and compare sRGB with linear color.',
         category: 'materials'
     },
     'video.html': {
@@ -720,7 +667,7 @@ const EXAMPLE_DEFINITIONS: Readonly<Record<string, ExampleDefinition>> = {
     },
     'wireframe.html': {
         title: 'Wireframe Rendering',
-        description: 'Inspect a loaded glTF model as a triangle wireframe.',
+        description: 'Trace the topology of a skinned glTF model in luminous cyan as it moves.',
         category: 'geometry'
     }
 };
@@ -765,9 +712,9 @@ function createEntry(path: string): ExampleCatalogEntry {
         sourcePath,
         supportedBackends: Object.freeze(supportedBackends),
         defaultQuery,
-        featured: definition.featured ?? false,
+        featured: HIGHLIGHT_IDS.includes(id),
         searchText:
-            `${title} ${description} ${path} ${category} ${categoryLabel} ${CATEGORY_SEARCH_TERMS[category]}`.toLowerCase()
+            `${title} ${description} ${path} ${category} ${categoryLabel} ${CATEGORY_SEARCH_TERMS[category]} ${definition.keywords ?? ''}`.toLowerCase()
     });
 }
 

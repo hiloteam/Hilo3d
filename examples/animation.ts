@@ -1,15 +1,47 @@
 import * as Hilo3d from '../src/Hilo3d';
 import { createExampleContext } from './shared/init';
+import { createLumenRoundedBox } from './shared/lumenGeometry';
 
-const context = await createExampleContext();
-const { stage, ticker, directionLight, orbitControls } = context;
-directionLight.amount = 0.8;
-orbitControls.setView(new Hilo3d.Vector3(4, 2.6, 5.5), new Hilo3d.Vector3(0, 0.7, 0));
-const actor = new Hilo3d.Node({ name: 'actor' }).addTo(stage);
-const body = new Hilo3d.Node({ name: 'body', y: 0.65 }).addTo(actor);
-const head = new Hilo3d.Node({ name: 'head', y: 0.5, z: 0.45 }).addTo(body);
-const geometry = new Hilo3d.BoxGeometry();
-function box(
+const context = await createExampleContext({
+    stage: { clearColor: new Hilo3d.Color(0.43, 0.79, 0.77), antialias: true },
+    camera: { x: 3.6, y: 3.2, z: 6.6 },
+    controls: {
+        target: new Hilo3d.Vector3(0, 0.83, 0),
+        minDistance: 4,
+        maxDistance: 12,
+        maxPolarAngle: 1.53,
+        enablePan: false
+    }
+});
+const { stage, ticker, directionLight, ambientLight, camera } = context;
+context.stats.dispose();
+directionLight.amount = 2.6;
+ambientLight.amount = 1.12;
+directionLight.shadow = {
+    width: 1024,
+    height: 1024,
+    cameraInfo: { x: 5, y: 7, z: 3, left: -4, right: 4, top: 4, bottom: -4, near: 0.1, far: 18 }
+};
+
+// Give the scene its own framing beside the inspector or above it on smaller screens.
+const garden = new Hilo3d.Node().addTo(stage);
+function frameGarden(): void {
+    const portrait = innerHeight >= innerWidth;
+    const scale = portrait
+        ? Math.max(0.39, 2.85 / (7.8 * camera.aspect))
+        : Math.max(0.278, 4.8 / (7.8 * camera.aspect));
+    camera.fov = (Math.atan(scale) * 360) / Math.PI;
+}
+frameGarden();
+window.addEventListener('resize', frameGarden);
+context.onDispose(() => {
+    window.removeEventListener('resize', frameGarden);
+});
+
+const cube = createLumenRoundedBox();
+const sphere = new Hilo3d.SphereGeometry({ radius: 0.5, widthSegments: 14, heightSegments: 10 });
+const materials = new Map<number, Hilo3d.PBRMaterial>();
+function shape(
     parent: Hilo3d.Node,
     color: number,
     x: number,
@@ -17,17 +49,24 @@ function box(
     z: number,
     sx: number,
     sy: number,
-    sz: number
+    sz: number,
+    geometry = cube
 ): Hilo3d.Mesh {
+    let material = materials.get(color);
+    if (!material) {
+        const tint = new Hilo3d.Color().fromHEX(color);
+        tint.set(tint.r ** 2.2, tint.g ** 2.2, tint.b ** 2.2, 1);
+        material = new Hilo3d.PBRMaterial({
+            baseColor: tint,
+            metallic: 0.02,
+            roughness: 0.78,
+            emissionFactor: new Hilo3d.Color(tint.r * 0.16, tint.g * 0.2, tint.b * 0.23)
+        });
+        materials.set(color, material);
+    }
     return new Hilo3d.Mesh({
         geometry,
-        material: new Hilo3d.BasicMaterial({
-            diffuse: new Hilo3d.Color(
-                ((color >> 16) & 255) / 255,
-                ((color >> 8) & 255) / 255,
-                (color & 255) / 255
-            )
-        }),
+        material,
         x,
         y,
         z,
@@ -36,28 +75,97 @@ function box(
         scaleZ: sz
     }).addTo(parent);
 }
-box(body, 0xd9a36a, 0, 0.05, 0, 0.75, 0.55, 1);
-box(head, 0xf2c98f, 0, 0, 0, 0.7, 0.6, 0.65);
-box(head, 0x443126, -0.22, 0.49, 0, 0.18, 0.55, 0.18);
-box(head, 0x443126, 0.22, 0.49, 0, 0.18, 0.55, 0.18);
-box(head, 0x151920, -0.19, 0.03, 0.34, 0.08, 0.1, 0.035);
-box(head, 0x151920, 0.19, 0.03, 0.34, 0.08, 0.1, 0.035);
+
+const cream = 0xffefd3;
+const cocoa = 0x361921;
+const actor = new Hilo3d.Node({ name: 'actor', rotationY: 9, x: 0.16 }).addTo(garden);
+const body = new Hilo3d.Node({ name: 'body', y: 0.65 }).addTo(actor);
+const head = new Hilo3d.Node({ name: 'head', y: 0.54, z: 0.4 }).addTo(body);
+shape(body, cream, 0, 0.02, -0.1, 0.83, 0.72, 1);
+shape(body, 0xffffff, 0, 0.06, -0.68, 0.37, 0.37, 0.37, sphere);
+shape(body, 0xf34a2e, 0, 0.083, 0.34, 0.95, 0.154, 0.62);
+shape(body, 0xe83028, 0.44, 0.11, 0.1, 0.2, 0.54, 0.28).rotationX = -34;
+shape(head, cream, 0, 0, 0, 1.03, 0.79, 0.85);
+for (const side of [-1, 1]) {
+    const ear = new Hilo3d.Node({ x: side * 0.26, y: 0.35, rotationZ: -side * 10 }).addTo(head);
+    shape(ear, cream, 0, 0.34, 0, 0.253, 0.83, 0.224);
+    shape(ear, 0xff8294, 0, 0.39, 0.11, 0.143, 0.57, 0.03);
+    shape(head, cocoa, side * 0.246, 0.016, 0.428, 0.113, 0.155, 0.076, sphere);
+    shape(head, 0xffffff, side * 0.246 + 0.013, 0.051, 0.462, 0.034, 0.036, 0.017, sphere);
+    shape(head, 0xff9393, side * 0.344, -0.112, 0.427, 0.145, 0.072, 0.022, sphere);
+    shape(head, 0xfffbec, side * 0.071, -0.091, 0.45, 0.17, 0.132, 0.09, sphere);
+}
+shape(head, 0xa04843, 0, -0.057, 0.502, 0.092, 0.068, 0.06, sphere);
 const feet: Hilo3d.Node[] = [];
 for (let i = 0; i < 4; i++) {
     const foot = new Hilo3d.Node({
         name: `foot${String(i)}`,
-        x: i % 2 ? 0.25 : -0.25,
+        x: i % 2 ? 0.256 : -0.256,
         y: -0.2,
-        z: i < 2 ? 0.32 : -0.32
+        z: i < 2 ? 0.21 : -0.412
     }).addTo(body);
-    box(foot, 0x8d6147, 0, -0.18, 0, 0.2, 0.4, 0.22);
+    shape(foot, cream, 0, -0.18, 0, 0.234, 0.38, 0.26);
+    shape(foot, 0xfffcf5, 0, -0.34, 0.05, 0.29, 0.21, 0.392);
     feet.push(foot);
 }
-box(stage, 0x334f48, 0, -0.1, 0, 7, 0.15, 5);
-const flower = new Hilo3d.Node({ x: 2, y: 0.2, z: 0.4 }).addTo(stage);
-box(flower, 0x80bda0, 0, 0.1, 0, 0.08, 0.5, 0.08);
-box(flower, 0xef99c9, 0, 0.38, 0, 0.4, 0.17, 0.4);
-const spark = box(flower, 0xffee9a, 0, 0.8, 0, 0.2, 0.2, 0.2);
+
+// A layered meadow, with one marker-driven bloom beside the rabbit.
+shape(garden, 0x935641, 0, -0.34, 0, 3.96, 0.45, 3.12);
+shape(garden, 0xc57d52, 0, -0.23, 0, 4.01, 0.24, 3.17);
+shape(garden, 0x8ed653, 0, -0.086, 0, 4.08, 0.189, 3.24);
+for (const side of [-1, 1]) {
+    const x = side < 0 ? -1.68 : 1.37;
+    const height = side < 0 ? 1.06 : 1.31;
+    const depth = side < 0 ? -0.19 : -0.91;
+    shape(garden, 0x95502e, x, height / 3, depth, 0.18, height * 0.66, 0.18);
+    shape(
+        garden,
+        side < 0 ? 0x16ae87 : 0x6fb842,
+        x,
+        height,
+        depth,
+        0.98,
+        height * 1.02,
+        0.96,
+        sphere
+    );
+    shape(garden, 0x39c06e, x + 0.32, height * 0.9, depth + 0.19, 0.55, 0.64, 0.61, sphere);
+    shape(garden, 0x328a6b, x * 0.82, 0.15, -0.94, 1, 0.65, 0.85, sphere);
+}
+for (let i = 0; i < 26; i++) {
+    const x = Math.sin(i * 2.39) * 1.62;
+    const z = Math.cos(i * 2.39) * 1.2;
+    shape(garden, i % 2 ? 0x529f42 : 0xc0e847, x, 0.068, z, 0.074, 0.182, 0.071).rotationZ =
+        i % 2 ? 30 : -18;
+    if (i % 3 === 1) shape(garden, 0xe8d195, x, 0.025, z, 0.33, 0.12, 0.27, sphere);
+}
+function daisy(x: number, z: number, scale: number, color: number): Hilo3d.Node {
+    const flower = new Hilo3d.Node({ x, z }).addTo(garden);
+    flower.setScale(scale);
+    shape(flower, 0x338042, 0, 0.25, 0, 0.05, 0.5, 0.05);
+    shape(flower, 0x539e2e, 0.085, 0.235, 0, 0.25, 0.088, 0.1, sphere).rotationZ = 35;
+    for (let i = 0; i < 6; i++) {
+        const a = (i * Math.PI) / 3;
+        shape(
+            flower,
+            color,
+            0.152 * Math.cos(a),
+            0.55 + 0.152 * Math.sin(a),
+            0,
+            0.174,
+            0.17,
+            0.104,
+            sphere
+        );
+    }
+    shape(flower, 0xffab14, 0, 0.55, 0.074, 0.18, 0.18, 0.1, sphere);
+    return flower;
+}
+daisy(-1.2, 0.64, 0.85, 0xfff9de);
+daisy(-1.64, 0.33, 0.58, 0xff773f);
+daisy(0.95, 1.22, 0.6, 0xfff2ce);
+const flower = daisy(1.5, 0.55, 1.08, 0xff6487);
+const spark = shape(flower, 0xffd125, 0, 1.03, 0, 0.19, 0.19, 0.19);
 spark.visible = false;
 let flash = 0;
 let effectCount = 0;
@@ -138,24 +246,19 @@ const layer = animation.addLayer({
 });
 layer.play('Locomotion');
 
-const panel = document.createElement('section');
-panel.style.cssText =
-    'position:fixed;right:24px;top:24px;width:260px;padding:22px;background:#17232ded;color:#f5ead9;font:14px/1.6 system-ui;border:1px solid #566459;border-radius:16px';
-panel.innerHTML = `<b style="font-size:20px">Creature animation lab</b><p>Six reusable motions. Smooth gait blending, layered attention, and a timed flower effect.</p><label>Speed <input aria-label="Speed" type="range" min="0" max="2.4" step="0.01" value="0"></label><p id="motion-status" aria-live="polite">Locomotion</p><div id="motion-buttons"></div><p><label>Personality pace <input aria-label="Playback rate" type="range" min="0.5" max="1.5" step="0.05" value="1"></label></p><label>Head attention <input aria-label="Head attention" type="range" min="-1" max="1" step="0.01" value="0"></label>`;
-document.body.append(panel);
 function input(label: string): HTMLInputElement {
-    const element = panel.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`);
+    const element = document.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`);
     if (!element) throw new Error('Animation control missing');
     return element;
 }
-const status = panel.querySelector('#motion-status');
-const buttons = panel.querySelector('#motion-buttons');
+const speed = input('Speed');
+const attentionSlider = input('Head attention');
+const status = document.querySelector('#motion-status');
+const buttons = document.querySelector('#motion-buttons');
 if (!status || !buttons) throw new Error('Animation panel missing');
 for (const name of ['Idle', 'Walk', 'Run', 'Happy', 'Sleep', 'Attack']) {
     const button = document.createElement('button');
     button.textContent = name;
-    button.style.cssText =
-        'padding:7px 10px;margin:3px;border-radius:6px;border:0;background:#e7bf88;color:#202d30;cursor:pointer';
     button.addEventListener('click', () => {
         layer.play(name, {
             fade: 0.3,
@@ -165,7 +268,7 @@ for (const name of ['Idle', 'Walk', 'Run', 'Happy', 'Sleep', 'Attack']) {
     });
     buttons.append(button);
 }
-input('Speed').addEventListener('input', () => {
+speed.addEventListener('input', () => {
     layer.play('Locomotion', { fade: 0.3, synchronize: true });
 });
 input('Playback rate').addEventListener('input', () => {
@@ -195,14 +298,22 @@ animation.setParameter('speed', 0);
 ticker.addTick({
     tick(milliseconds: number): void {
         const seconds = milliseconds / 1000;
-        animation.setParameter('speed', Number(input('Speed').value), 0.12, seconds);
-        animation.setParameter('attention', Number(input('Head attention').value));
+        animation.setParameter('speed', Number(speed.value), 0.12, seconds);
+        animation.setParameter('attention', Number(attentionSlider.value));
         flash = Math.max(0, flash - seconds);
         animation.update(seconds);
         if (layer.finished) layer.play('Locomotion', { fade: 0.3 });
         spark.visible = flash > 0;
+        spark.y = 1.4 - flash;
+        const name = layer.currentMotion ?? 'Stopped';
+        if (document.body.dataset['animationMotion'] !== name) {
+            for (const button of buttons.querySelectorAll('button')) {
+                button.setAttribute('aria-pressed', String(name === button.textContent));
+            }
+        }
         spark.rotationY += milliseconds * 0.2;
-        status.textContent = `${layer.currentMotion ?? 'Stopped'} · speed ${animation.getParameter('speed').toFixed(2)}`;
+        const summary = `${name} · speed ${animation.getParameter('speed').toFixed(2)}`;
+        if (status.textContent !== summary) status.textContent = summary;
         document.body.dataset['animationReady'] = 'true';
         document.body.dataset['animationModel'] = 'BlockCreature';
         document.body.dataset['animationClipCount'] = String(clips.length);

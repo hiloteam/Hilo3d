@@ -11,45 +11,45 @@
             body {
                 margin: 0;
                 color: #e9eee9;
-                background: #111a1a;
+                background: #02040c;
                 font:
                     14px/1.5 system-ui,
                     sans-serif;
             }
             #container {
                 position: fixed;
-                inset: 0;
+                inset: 0 0 0 335px;
             }
             .panel {
                 position: absolute;
                 top: 24px;
                 left: 24px;
-                width: min(340px, calc(100% - 48px));
-                padding: 24px;
-                background: #142321ed;
-                border: 1px solid #78978a55;
+                width: 310px;
+                padding: 19px;
+                background: #101827;
+                border: 1px solid #79b5e655;
                 border-radius: 16px;
             }
             .eyebrow {
-                color: #b6d79f;
+                color: #79dcff;
                 font-size: 11px;
                 letter-spacing: 2px;
                 text-transform: uppercase;
             }
             h1 {
-                font-size: 25px;
+                font-size: 22px;
                 margin: 8px 0;
                 font-weight: 550;
             }
             p {
-                color: #adbbb5;
+                color: #aebbd3;
                 margin: 8px 0 20px;
             }
             button {
                 padding: 9px 12px;
                 border-radius: 7px;
-                border: 1px solid #779a8c;
-                background: #23493f;
+                border: 1px solid #41779c;
+                background: #123956;
                 color: #f0f7e9;
                 cursor: pointer;
                 margin: 0 4px 8px 0;
@@ -61,7 +61,7 @@
             pre {
                 white-space: pre-wrap;
                 font-size: 12px;
-                border-top: 1px solid #78978a55;
+                border-top: 1px solid #79b5e655;
                 padding-top: 16px;
             }
             #error {
@@ -71,13 +71,36 @@
                 position: absolute;
                 bottom: 22px;
                 left: 24px;
-                color: #adbbb5;
+                color: #aebbd3;
             }
-            @media (max-width: 600px) {
+            @media (max-width: 770px), (max-height: 470px) {
+                #container {
+                    inset: 0 0 min(173px, 40vh);
+                }
                 .panel {
-                    top: 12px;
+                    inset: auto 0 0;
+                    max-height: 40vh;
+                    overflow: auto;
+                }
+                .caption,
+                .eyebrow,
+                h1,
+                p {
+                    display: none;
+                }
+                pre {
+                    margin: 0;
+                    padding: 5px 0 0;
+                    font-size: 10px;
+                }
+                button {
+                    font-size: 11px;
+                    padding: 7px;
+                }
+                .panel {
+                    bottom: 10px;
                     left: 12px;
-                    padding: 16px;
+                    padding: 10px;
                     width: calc(100% - 24px);
                 }
                 h1 {
@@ -92,11 +115,11 @@
     <body>
         <div id="container"></div>
         <section class="panel">
-            <span class="eyebrow">Asset lab / source preview</span>
-            <h1>Only keep what you need.</h1>
+            <span class="eyebrow">KTX2 · Streaming</span>
+            <h1>Texture residency</h1>
             <p>
-                Switch between two texture sets. A small residency budget evicts the hidden set;
-                each texture keeps its identity while detail returns.
+                Switch textures to evict the hidden set. Compare the memory cost of coarse and full
+                detail.
             </p>
             <button id="switch">Switch texture set</button>
             <button id="quality">Use coarse detail</button>

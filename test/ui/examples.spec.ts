@@ -2,9 +2,14 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { PNG } from 'pngjs';
 import { captureStableFrame } from './stable-capture';
 import type { TestFrameControl } from '../../examples/shared/test-frame-control';
-import { createExampleCatalog, type ExampleCatalogEntry } from '../../examples/shared/catalog';
+import {
+    createExampleCatalog,
+    HIGHLIGHT_IDS,
+    type ExampleCatalogEntry
+} from '../../examples/shared/catalog';
 import {
     completionContractForExample,
+    EXAMPLE_BACKENDS,
     exampleCases,
     examplePaths,
     exampleRequestUrl,
@@ -1225,6 +1230,60 @@ test('gallery restores history, tolerates malformed hashes and opens mobile sear
     expect(errors).toEqual([]);
 });
 
+test('gallery previews and player follow the filtered collection @webgl2', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 880 });
+    await page.goto('list.html?backend=webgl2');
+    const thumbnail = page.locator('.exampleButton[aria-current] img');
+    await expect
+        .poll(() => thumbnail.evaluate((image: HTMLImageElement) => image.naturalWidth))
+        .toBeGreaterThan(0);
+    const previewPaths = await page
+        .locator('#suggestions img')
+        .evaluateAll(images => images.map(image => image.getAttribute('src')));
+    expect(previewPaths).toEqual(
+        HIGHLIGHT_IDS.filter(id => id !== 'quickStart').map(
+            id => `./previews/${id.replaceAll('/', '-')}.webp`
+        )
+    );
+    await page.locator('#categorySelect').selectOption('geometry');
+    const scenes = createExampleCatalog(examplePaths).filter(
+        entry => entry.featured && entry.category === 'geometry'
+    );
+    const first = scenes[0];
+    const last = scenes.at(-1);
+    if (!first || !last) throw new Error('Missing featured geometry scenes');
+    const picks = page.locator('#suggestions button');
+    await expect(picks).toHaveCount(scenes.length);
+    await picks.first().click();
+    await expect(page.locator('#currentTitle')).toHaveText(first.title);
+    await expect(page.locator('.picks')).toBeHidden();
+    await page.locator('#previous').click();
+    await expect(page.locator('#currentTitle')).toHaveText(last.title);
+    await page.locator('#next').click();
+    await expect(page.locator('#currentTitle')).toHaveText(first.title);
+    await page.locator('#expand').click();
+    await expect(page.locator('#gallerySidebar')).toBeHidden();
+    await expect(page.locator('iframe')).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#gallerySidebar')).toBeVisible();
+    await expect(page.locator('#expand')).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('gallery opens merged examples from old bookmarks @webgl2', async ({ page }) => {
+    await page.goto('list.html?backend=webgl2#spotLight');
+    const frame = page.frameLocator('#exampleFrame');
+    await expect(page).toHaveURL(/#shadow$/u);
+    const lighting = frame.locator('#lighting');
+    await lighting.selectOption('sun');
+    await expect(frame.locator('#edge')).toBeDisabled();
+    await lighting.selectOption('spots');
+    await expect(frame.locator('#edge')).toBeEnabled();
+    await page.goto('list.html?backend=webgl2&model=BoomBox#loader/loader_progress');
+    await expect(page).toHaveURL(/#loader\/glTF_loader$/u);
+    await expect(frame.locator('#modelSelect')).toHaveValue('BoomBox');
+    await expect(frame.locator('#progress')).toHaveText('Ready');
+});
+
 test('gallery reports initialization failures and retries the same example @webgl2', async ({
     page
 }) => {
@@ -1714,7 +1773,11 @@ test.describe('examples using the generic release gate', () => {
     // examples may use a dedicated gate with stronger example-specific output.
     test.describe.configure({ mode: 'parallel' });
 
-    for (const exampleCase of exampleCases) {
+    // Resource cleanup is an internal fixture. Retain the full page, graphics
+    // health and pixel assertions on both backends outside the public catalog.
+    const resourceFixture = 'resourceManagerTest.html';
+    const fixtures = EXAMPLE_BACKENDS.map(backend => ({ path: resourceFixture, backend }));
+    for (const exampleCase of [...exampleCases, ...fixtures]) {
         const { path: examplePath, backend } = exampleCase;
         if (exampleUsesDedicatedReleaseTest(examplePath)) continue;
         test(`${examplePath} renders through ${backend} @${backend}`, async ({ page }) => {
@@ -1789,7 +1852,12 @@ test.describe('examples using the generic release gate', () => {
                           );
                       })
                     : null,
-                page.goto(exampleRequestUrl(examplePath, backend), { waitUntil: 'load' })
+                page.goto(
+                    examplePath === resourceFixture
+                        ? `/test/ui/fixtures/${resourceFixture}?backend=${backend}`
+                        : exampleRequestUrl(examplePath, backend),
+                    { waitUntil: 'load' }
+                )
             ]);
             if (readyResponse) {
                 expect(readyResponse.ok()).toBe(true);
@@ -1804,7 +1872,9 @@ test.describe('examples using the generic release gate', () => {
             }
             await assertCompletionContract(
                 page,
-                completionContractForExample(examplePath),
+                examplePath === resourceFixture
+                    ? 'resource-diagnostics'
+                    : completionContractForExample(examplePath),
                 backend
             );
             if (exampleRequiresRendering(examplePath)) {

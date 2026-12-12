@@ -19,7 +19,11 @@ const lifeBlock = Hilo3d.UniformBuffer.fromSchema(lifeLayout, {
 
 const initialData = new Float32Array(width * height * 4);
 for (let index = 0; index < width * height; index++) {
-    const alive = Math.random() < 0.6 ? 1 : 0;
+    // Mirror one seeded quadrant so the local rules reveal a symmetric pattern.
+    const x = Math.abs(2 * (index % width) - width + 1);
+    const y = Math.abs(2 * Math.floor(index / width) - height + 1);
+    const hash = Math.sin(x * 23.72 + y * 13.125) * 12347.126;
+    const alive = hash - Math.floor(hash) < 0.41 ? 1 : 0;
     initialData[index * 4 + 2] = alive;
     initialData[index * 4 + 3] = 1;
 }
@@ -63,7 +67,6 @@ for (const target of [currentTarget, nextTarget]) {
     texture.wrapT = Hilo3d.constants.CLAMP_TO_EDGE;
 }
 
-let copySource: Hilo3d.Texture<unknown> = initialState;
 const screenFragment = Hilo3d.Shader.shaders['screen.frag'];
 if (!screenFragment) throw new Error('Built-in fullscreen fragment shader is unavailable.');
 const portableCoordinateShader = Hilo3d.Shader.shaders['method/portableCoordinates.glsl'];
@@ -73,7 +76,7 @@ if (!portableCoordinateShader) {
 const copyPass = new FullscreenPass({
     renderer,
     fragmentShader: screenFragment,
-    samplers: { u_diffuse: () => copySource },
+    samplers: { u_diffuse: () => initialState },
     label: 'Life game copy'
 });
 context.onDispose(() => {
@@ -121,10 +124,45 @@ context.onDispose(() => {
     lifePass.destroy();
 });
 
+// Preserve exact binary state in both simulation targets. Only the display
+// pass adds color and a fading outline from the previous generation.
+context.stats.dispose();
+const display = new FullscreenPass({
+    renderer,
+    label: 'Life game luminous cells',
+    samplers: {
+        u_live: () => currentTarget.getColorTexture(),
+        u_past: () => nextTarget.getColorTexture()
+    },
+    uniformBlocks: { LifeGameBlock: lifeBlock },
+    fragmentShader: `#version 300 es
+        precision highp float;
+        in vec2 v_texcoord0;
+        uniform sampler2D u_live;
+        uniform sampler2D u_past;
+        layout(std140) uniform LifeGameBlock { vec2 u_size; };
+        layout(location=0) out vec4 fragmentColor;
+        void main(){
+            // screen.vert already converts the two render-target UVs.
+            float alive=texture(u_live,v_texcoord0).b;
+            float past=texture(u_past,v_texcoord0).b;
+            vec2 p=v_texcoord0*u_size;
+            vec2 q=(floor(p)+0.5)/u_size-0.5;
+            float radius=length(q);
+            float d=length(fract(p)-0.5);
+            float mask=1.0-smoothstep(0.25,0.47,d);
+            vec3 ink=mix(vec3(0.12,0.88,1.0),vec3(0.92,0.19,0.62),smoothstep(0.13,0.51,radius));
+            vec3 floorColor=vec3(0.003,0.008,0.027)+ink*(0.010+0.015*mask);
+            vec3 light=ink*(0.16*past+alive*(0.15+0.74*mask))+0.45*alive*mask*mask;
+            fragmentColor=vec4(floorColor+light,1);
+        }`
+});
+context.onDispose(() => {
+    display.destroy();
+});
 copyPass.render(currentTarget);
 copyPass.render(nextTarget);
-copySource = currentTarget.getColorTexture();
-copyPass.render();
+display.render();
 initialState.destroy();
 
 const lifeFrame: Hilo3d.Tickable = {
@@ -132,8 +170,7 @@ const lifeFrame: Hilo3d.Tickable = {
         stage.traverseUpdate(deltaTime);
         lifePass.render(nextTarget);
         [currentTarget, nextTarget] = [nextTarget, currentTarget];
-        copySource = currentTarget.getColorTexture();
-        copyPass.render();
+        display.render();
     }
 };
 ticker.removeTick(stage);
@@ -179,8 +216,7 @@ async function captureBlinker(): Promise<readonly (readonly number[])[]> {
             }
             generations.push(pixels);
         }
-        copySource = currentTarget.getColorTexture();
-        copyPass.render();
+        display.render();
         return generations;
     } finally {
         if (!context.lifecycle.disposed) ticker.start();
@@ -228,8 +264,7 @@ async function injectLiveCell(x: number, y: number): Promise<void> {
         } as const;
         currentTarget.getColorTexture().updateSubTexture(update);
         nextTarget.getColorTexture().updateSubTexture(update);
-        copySource = currentTarget.getColorTexture();
-        copyPass.render();
+        display.render();
         const after = await currentTarget.readColorAttachment();
         if (!pageIsActive()) return;
         window.__HILO3D_LIFE_GAME_INTERACTION_RESULT__ = {

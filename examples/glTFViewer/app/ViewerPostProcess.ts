@@ -1,5 +1,10 @@
 import * as Hilo3d from '../../../src/Hilo3d';
 
+const coordinateSource = Hilo3d.Shader.shaders['method/portableCoordinates.glsl'];
+if (coordinateSource === undefined) {
+    throw new Error('The glTF viewer requires the portable render-target coordinate helpers.');
+}
+
 const FULLSCREEN_VERTEX_SOURCE = `#version 300 es
 out vec2 v_uv;
 void main() {
@@ -19,6 +24,7 @@ layout(std140) uniform ViewerColorGradeBlock {
     float u_toneMapping;
 };
 layout(location = 0) out vec4 color;
+${coordinateSource}
 
 vec3 linearToSRGB(vec3 value) {
     vec3 low = value * 12.92;
@@ -55,7 +61,7 @@ float interleavedGradientNoise(vec2 pixel) {
 }
 
 void main() {
-    vec4 source = texture(u_sceneColor, v_uv);
+    vec4 source = texture(u_sceneColor, hiloRenderTargetUV(v_uv));
     vec3 result = source.rgb * exp2(u_exposure);
     result = (result - vec3(0.18)) * u_contrast + vec3(0.18);
     float luminance = dot(result, vec3(0.2126, 0.7152, 0.0722));
