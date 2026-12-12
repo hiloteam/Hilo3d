@@ -16,6 +16,9 @@ glTF materials, an authored camera and a simple lit backdrop. Model and material
 copyright 2023 Wayfair, LLC, licensed CC BY 4.0. See the
 [asset attribution](../examples/models/KhronosPBR/ATTRIBUTION.md#anisotropybarnlampglb).
 
+Scene settings support [baked cell lighting](./BAKED_CELL_LIGHTING.md), a probe preview and
+incremental background baking.
+
 ## Run and build
 
 Use the repository's Node.js and npm versions, then install with `npm ci`.

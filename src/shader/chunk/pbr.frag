@@ -150,6 +150,7 @@ uniform sampler2D u_baseColorMap;
 
 #include "./pbr_brdf.glsl"
 #include "./localReflections.glsl"
+#include "./bakedCellLighting.glsl"
 
 vec3 hiloComputeDiffuseSH(vec3 normal, in vec3 sh[9]) {
     return sh[0] +

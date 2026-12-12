@@ -1,5 +1,6 @@
 import Color from '../math/Color';
 import { getSheenAlbedoTexture } from '../render/renderer/SheenAlbedoTexture';
+import { BakedLightingField } from '../render/lighting/BakedLightingField';
 import { SubsurfaceScatteringProfile } from './SubsurfaceScatteringProfile';
 import type SphericalHarmonics3 from '../math/SphericalHarmonics3';
 import Texture from '../texture/Texture';
@@ -36,6 +37,8 @@ export type PBRMaterialTextureInput = Texture<unknown> | MaterialTextureSlotInpu
 export interface PBRMaterialParameters extends MaterialInstanceParameters {
     /** Bounded world-space surface decals; opaque and alpha-masked receivers only. */
     readonly decals?: Readonly<PBRDecalOptions>;
+    /** Shared diffuse probe field for moving receivers. A lightMap on this material supplies the static baked diffuse baseline instead. */
+    readonly bakedLighting?: BakedLightingField;
     /** One or two local specular volumes, blended per pixel with the environment fallback. */
     readonly reflectionProbes?: readonly ReflectionProbe[];
     /** Compile the standard surface without lighting. */
@@ -337,6 +340,7 @@ function createDefinition(parameters: Readonly<PBRMaterialParameters>) {
         ...(parameters.cullMode === undefined ? {} : { cullMode: parameters.cullMode }),
         ...(parameters.state === undefined ? {} : { state: parameters.state }),
         staticFeatures: {
+            ...(parameters.bakedLighting === undefined ? {} : { BAKED_CELL_LIGHTING: 1 }),
             ...(decals === null
                 ? {}
                 : {
@@ -532,6 +536,8 @@ class PBRMaterial extends MaterialInstance {
     readonly decals: Readonly<PBRDecalOptions> | null;
     /** Immutable membership of this material's local reflection volumes. */
     readonly reflectionProbes: readonly ReflectionProbe[];
+    /** Shared baked diffuse field, or null for ordinary PBR lighting. */
+    readonly bakedLighting: BakedLightingField | null;
     readonly isPBRMaterial = true;
     override readonly className: string = 'PBRMaterial';
     readonly baseColor: Color;
@@ -615,6 +621,24 @@ class PBRMaterial extends MaterialInstance {
             },
             false
         );
+        this.bakedLighting = params.bakedLighting ?? null;
+        if (this.bakedLighting !== null) {
+            const field = this.bakedLighting;
+            if (!(field instanceof BakedLightingField) || params.unlit === true)
+                throw new TypeError(
+                    'bakedLighting requires a BakedLightingField on a lit PBR material'
+                );
+            if (params.uniformBlocks?.['BakedCellLightingBlock'] !== undefined)
+                throw new TypeError('BakedCellLightingBlock is owned by PBR bakedLighting');
+            if (input(params.lightMap) === null) {
+                Object.defineProperty(this.uniformBlocks, 'BakedCellLightingBlock', {
+                    enumerable: true,
+                    get: () => field.buffer
+                });
+                this.uniforms['u_bakedCell0'] = { get: () => field.texture(0) };
+                this.uniforms['u_bakedCell1'] = { get: () => field.texture(1) };
+            }
+        }
         this.decals = null;
         if (params.decals !== undefined) {
             if (

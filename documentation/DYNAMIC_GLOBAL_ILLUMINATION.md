@@ -183,7 +183,7 @@ sampling footprint. Valid probe positions stay fixed until the scene changes. Ex
 records, rather than noisy sample-luminance differences, identify real lighting changes and reset
 radiance accumulation; visibility history is governed separately by geometry validity.
 
-A strict round-robin budget updates at most `maxProbesPerFrame` probes. Unscheduled probes are
+The default round-robin schedule updates at most `maxProbesPerFrame` probes. Unscheduled probes are
 copied into the next history slot, while uninitialized probes remain invalid. Directional distance
 moments, normal/view bias and visibility-weighted trilinear interpolation reduce wall leakage.
 Probes inside solids or too near a surface are relocated within a bounded fraction of their cell;
@@ -194,6 +194,11 @@ The volume has finite bounds and fixed resolution. Thin geometry smaller than th
 resolution can still require finer spacing and smaller bias. This is a diffuse solution, not glossy
 reflection transport. Probe updates converge over multiple frames, and a moving light may take a
 full update cycle to reach every probe. `updateCycleFrames` makes that latency explicit.
+
+The optional `cellUpdates` policy keeps this finite grid on a movable lattice. Newly exposed
+positions and changes near geometry or local lights share the ray budget with a background sweep.
+The previous submission supplies matching world-space histories. Moving the origin cannot reuse an
+unrelated slot after a teleport. See [streamed cell lighting](./BAKED_CELL_LIGHTING.md).
 
 ## PBR and screen-space composition
 

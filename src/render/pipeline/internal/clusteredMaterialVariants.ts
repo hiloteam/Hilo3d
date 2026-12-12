@@ -89,6 +89,8 @@ export function bucketMaterialIssue(material: PBRMaterial): string | null {
     ) {
         return 'uses MAT1 surface layers (shared clustered direct path required)';
     }
+    if (material.bakedLighting !== null)
+        return 'uses baked cell lighting (shared clustered direct path required)';
     if (material.decals !== null)
         return 'uses projected decals (shared clustered direct path required)';
     if (material.isTransparent) return 'must be opaque and unblended';

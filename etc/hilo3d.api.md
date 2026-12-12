@@ -426,6 +426,53 @@ export interface BackEaseObject extends TweenEaseObject {
     s: number;
 }
 
+// @public
+export function bakeCellLightingWorld(cells: readonly CellLightingBakeInput[], previous?: ReadonlyMap<string, CellLightingBakeRecord>): Map<string, CellLightingBakeRecord>;
+
+// @public
+export interface BakedCellLighting {
+    readonly dimensions: BakedLightingVec3;
+    // (undocumented)
+    readonly id: string;
+    readonly irradiance: readonly number[];
+    // (undocumented)
+    readonly lightmaps: readonly BakedCellLightmap[];
+    // (undocumented)
+    readonly max: BakedLightingVec3;
+    // (undocumented)
+    readonly min: BakedLightingVec3;
+    // (undocumented)
+    readonly version: 1;
+    readonly visibility: readonly number[];
+}
+
+// @public
+export interface BakedCellLightmap {
+    // (undocumented)
+    readonly height: number;
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly rgbd: readonly number[];
+    // (undocumented)
+    readonly width: number;
+}
+
+// @public
+export class BakedLightingField {
+    constructor();
+    // @internal
+    get buffer(): UniformBuffer;
+    destroy(): void;
+    get residentBytes(): number;
+    setCells(cells: readonly BakedCellLighting[]): void;
+    // @internal
+    texture(index: 0 | 1): Texture<Uint16Array>;
+}
+
+// @public
+export type BakedLightingVec3 = readonly [number, number, number];
+
 // @public (undocumented)
 export type BasicLightType = 'NONE' | 'PHONG' | 'BLINN-PHONG' | 'LAMBERT';
 
@@ -830,6 +877,79 @@ export interface CameraParameters extends NodeParameters {
 }
 
 // @public
+export interface CellLightingBakeInput {
+    // (undocumented)
+    readonly dimensions: BakedLightingVec3;
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly lights: readonly CellLightingPointLight[];
+    // (undocumented)
+    readonly max: BakedLightingVec3;
+    // (undocumented)
+    readonly maxDistance: number;
+    // (undocumented)
+    readonly min: BakedLightingVec3;
+    // (undocumented)
+    readonly neighbors: readonly string[];
+    readonly samples?: number;
+    readonly sky: BakedLightingVec3;
+    // (undocumented)
+    readonly surfaces?: readonly CellLightingSurface[];
+    // (undocumented)
+    readonly triangles: readonly CellLightingTriangle[];
+}
+
+// @public
+export interface CellLightingBakeRecord {
+    // (undocumented)
+    readonly asset: BakedCellLighting;
+    // (undocumented)
+    readonly key: string;
+}
+
+// @public
+export interface CellLightingPointLight {
+    // (undocumented)
+    readonly intensity: BakedLightingVec3;
+    // (undocumented)
+    readonly position: BakedLightingVec3;
+    readonly range?: number;
+}
+
+// @public
+export interface CellLightingSurface {
+    // (undocumented)
+    readonly height: number;
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly normal: BakedLightingVec3;
+    // (undocumented)
+    readonly origin: BakedLightingVec3;
+    // (undocumented)
+    readonly u: BakedLightingVec3;
+    // (undocumented)
+    readonly v: BakedLightingVec3;
+    // (undocumented)
+    readonly width: number;
+}
+
+// @public
+export interface CellLightingTriangle {
+    // (undocumented)
+    readonly a: BakedLightingVec3;
+    // (undocumented)
+    readonly albedo: BakedLightingVec3;
+    // (undocumented)
+    readonly b: BakedLightingVec3;
+    // (undocumented)
+    readonly c: BakedLightingVec3;
+    // (undocumented)
+    readonly emission?: BakedLightingVec3;
+}
+
+// @public
 export interface ClusteredForwardPlusDiagnostics {
     readonly activeMaterialVariantCount: number;
     readonly autoExposureEV: number;
@@ -876,8 +996,10 @@ export class ClusteredForwardPlusPipelineFactory implements RenderPipelineFactor
     readonly name = "GPU Scene + Clustered Forward+";
     readDiagnostics(): Promise<Readonly<ClusteredForwardPlusDiagnostics>>;
     readonly requirements: Readonly<RenderPipelineRequirements>;
+    resetDynamicGlobalIlluminationHistory(): void;
     setDynamicGlobalIlluminationEnvironment(color: Readonly<Color>): void;
     setDynamicGlobalIlluminationIntensity(intensity: number): void;
+    setDynamicGlobalIlluminationOrigin(origin: Readonly<Vector3>): void;
 }
 
 // @public
@@ -2024,6 +2146,8 @@ export interface DynamicGlobalIlluminationDiagnostics {
     readonly excludedMeshCount: number;
     readonly exclusions: Readonly<Record<'disabled' | 'material' | 'deformation' | 'topology' | 'instances' | 'vertex-colors' | 'surface-texture', number>>;
     readonly lightCount: number;
+    readonly overlappingProbeCount: number;
+    readonly prioritizedProbeCount: number;
     readonly probeCount: number;
     readonly residentBytes: number;
     readonly sceneNodeCount: number;
@@ -2041,6 +2165,7 @@ export interface DynamicGlobalIlluminationDiagnostics {
 // @public
 export interface DynamicGlobalIlluminationOptions {
     readonly bounceStrength?: number;
+    readonly cellUpdates?: boolean;
     readonly environment?: Readonly<Color>;
     readonly hysteresis?: number;
     readonly intensity?: number;
@@ -5666,6 +5791,12 @@ export interface OrthographicCameraParameters extends CameraParameters {
 }
 
 // @public
+export function parseBakedCellLighting(value: unknown): BakedCellLighting;
+
+// @public
+export function parseCellLightingBakeInput(value: unknown): CellLightingBakeInput;
+
+// @public
 export function parseRadianceHDR(input: ArrayBuffer | Uint8Array): RadianceHDRImage;
 
 // @public
@@ -5694,6 +5825,7 @@ export class PBRMaterial extends MaterialInstance {
     // (undocumented)
     get attenuationDistance(): number;
     set attenuationDistance(value: number);
+    readonly bakedLighting: BakedLightingField | null;
     // (undocumented)
     readonly baseColor: Color;
     // (undocumented)
@@ -5839,6 +5971,7 @@ export interface PBRMaterialParameters extends MaterialInstanceParameters {
     readonly attenuationColor?: Color;
     // (undocumented)
     readonly attenuationDistance?: number;
+    readonly bakedLighting?: BakedLightingField;
     // (undocumented)
     readonly baseColor?: Color;
     // (undocumented)
@@ -7411,6 +7544,9 @@ export interface ResourceRequestOptions {
 
 // @public
 export type RGPassTimestampKind = 'render' | 'compute';
+
+// @public
+export function sampleBakedCellLighting(cell: BakedCellLighting, position: BakedLightingVec3, normal: BakedLightingVec3): BakedLightingVec3;
 
 // @public
 export const SCENE_STORAGE_BIND_GROUP = 3;

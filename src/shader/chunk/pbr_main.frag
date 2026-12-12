@@ -579,8 +579,20 @@ indirectDiffuse += u_ambientLightsColor * iblDiffuseColor *
 
 #ifdef HILO_LIGHT_MAP
 vec4 lightMapColor = HILO_TEXTURE_2D(u_lightMap, HILO_LIGHT_MAP);
-indirectDiffuse += baseColor.rgb * hiloDecodeRGBD(lightMapColor) *
-    ((1.0 - diffuseTransmissionFactor) * sheenBaseWeight);
+    #ifdef HILO_BAKED_CELL_LIGHTING
+    indirectDiffuse = hiloDecodeRGBD(lightMapColor) * iblDiffuseColor *
+        materialAmbientOcclusion * gtaoDiffuseVisibility;
+    #else
+    indirectDiffuse += baseColor.rgb * hiloDecodeRGBD(lightMapColor) *
+        ((1.0 - diffuseTransmissionFactor) * sheenBaseWeight);
+    #endif
+#elif defined(HILO_BAKED_CELL_LIGHTING)
+indirectDiffuse = hiloBakedDiffuse(indirectDiffuse, indirectDiffuseNormal,
+    iblDiffuseColor * materialAmbientOcclusion * gtaoDiffuseVisibility);
+    #ifdef HILO_HAS_DIFFUSE_TRANSMISSION
+    indirectTransmission = hiloBakedDiffuse(indirectTransmission, -N,
+        transmissionIBLColor * materialAmbientOcclusion);
+    #endif
 #endif
 
 #ifdef HILO_EMISSION_MAP

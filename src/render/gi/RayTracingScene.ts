@@ -1,3 +1,4 @@
+import type { ProbeUpdateBounds } from './CellProbeUpdates';
 import { TRIANGLES } from '../../constants/webgl';
 import SkinnedMesh from '../../core/SkinnedMesh';
 import MorphGeometry from '../../geometry/MorphGeometry';
@@ -44,6 +45,7 @@ export type RayTracingSceneExclusion =
     | 'disabled';
 
 export interface RayTracingSceneOptions {
+    readonly trackProbeRegions?: boolean;
     readonly maxTriangles?: number;
     readonly maxMeshes?: number;
     /** Unsupported surface/deformation classes are counted or fail before graph execution. */
@@ -124,6 +126,7 @@ export interface RayTracingSceneSnapshot {
     readonly revision: number;
     /** Delta ranges apply only to this prior CPU revision; skipped revisions require full upload. */
     readonly baseRevision: number;
+    readonly probeUpdateBounds?: ProbeUpdateBounds;
     readonly triangles: Float32Array;
     readonly materials: Float32Array;
     readonly materialDirtyRanges: readonly RayTracingSceneDirtyRange[];
@@ -264,6 +267,7 @@ function hasSurfaceTexture(material: PBRMaterial): boolean {
     if (material.decals !== null) return true;
     for (const slot of material.definition.textureSlots) {
         if (
+            (slot.name === 'light' && material.bakedLighting !== null) ||
             slot.name === 'diffuseEnvironment' ||
             slot.name === 'specularEnvironment' ||
             slot.name === 'brdfLUT'
@@ -298,6 +302,7 @@ export class RayTracingScene {
     private readonly unsupported: 'exclude' | 'error';
     private readonly texturePolicy: 'sample' | 'material-factor' | 'exclude' | 'error';
     private readonly maxTextureTexels: number;
+    private readonly trackProbeRegions: boolean;
     private geometryCache = new WeakMap<Geometry, SceneGeometry>();
     private records = new Map<Mesh, MeshRecord>();
     private readonly stagedRecords: MeshRecord[] = [];
@@ -307,6 +312,7 @@ export class RayTracingScene {
     private revision = 0;
 
     constructor(options: RayTracingSceneOptions = {}) {
+        this.trackProbeRegions = options.trackProbeRegions ?? false;
         this.maxTriangles = limit(options.maxTriangles ?? 65536, 'maxTriangles', 1048576);
         this.maxMeshes = limit(options.maxMeshes ?? 1024, 'maxMeshes', 1048576);
         this.maxTextureTexels = limit(
@@ -504,6 +510,7 @@ export class RayTracingScene {
         // All mutable buffers belong to this candidate. An extraction/validation error cannot
         // corrupt the previous snapshot or its topology, even after a partially written object.
         let nextBVH: SceneBVH;
+        let probeUpdateBounds: ProbeUpdateBounds | undefined;
         let triangleDirtyRanges = EMPTY_DIRTY_RANGES;
         let nodeDirtyRanges = EMPTY_DIRTY_RANGES;
         const update = changes.topology ? 'rebuild' : changes.bounds ? 'refit' : 'material';
@@ -553,6 +560,28 @@ export class RayTracingScene {
                     }
                 }
             }
+            if (this.trackProbeRegions && dirtyTriangles.length) {
+                const min = { x: Infinity, y: Infinity, z: Infinity };
+                const max = { x: -Infinity, y: -Infinity, z: -Infinity };
+                const poses = [this.bvh.triangles, triangles];
+                for (const triangle of dirtyTriangles) {
+                    for (let vertex = 0; vertex < 3; vertex++) {
+                        const offset = triangle * RAY_TRIANGLE_FLOATS + vertex * 4;
+                        for (const data of poses) {
+                            const x = requireNumber(data, offset);
+                            const y = requireNumber(data, offset + 1);
+                            const z = requireNumber(data, offset + 2);
+                            min.x = Math.min(min.x, x);
+                            min.y = Math.min(min.y, y);
+                            min.z = Math.min(min.z, z);
+                            max.x = Math.max(max.x, x);
+                            max.y = Math.max(max.y, y);
+                            max.z = Math.max(max.z, z);
+                        }
+                    }
+                }
+                probeUpdateBounds = { min, max };
+            }
             triangleDirtyRanges = coalesceDirtyRanges(dirtyTriangles, RAY_TRIANGLE_FLOATS * 4);
             const nodes = changes.bounds ? this.bvh.nodes.slice() : this.bvh.nodes;
             if (changes.bounds) {
@@ -601,6 +630,7 @@ export class RayTracingScene {
         const snapshot: RayTracingSceneSnapshot = Object.freeze({
             revision: this.revision + 1,
             baseRevision: this.revision,
+            ...(probeUpdateBounds && { probeUpdateBounds }),
             triangles: nextBVH.triangles,
             materials,
             materialDirtyRanges,

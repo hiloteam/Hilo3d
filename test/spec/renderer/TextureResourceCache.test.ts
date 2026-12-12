@@ -1620,6 +1620,42 @@ describe('TextureResourceCache invalidation and lifecycle', () => {
         backend.destroy();
     });
 
+    it('retires an explicitly destroyed atlas without another draw of its mesh', async () => {
+        const backend = new FakeWebGPURHIBackend();
+        const device = backend.createDevice();
+        const registry = new ResourceRegistry(device);
+        const cache = new TextureResourceCache(registry);
+        const frame = new RenderGraphFrame();
+        const source = rgba8Texture(new Uint8Array([1, 2, 3, 4]), 1, 1);
+        let texture: FakeRHITexture | undefined;
+        const inFlight = runCacheFrame(frame, device, 1, cache, () => {
+            cache.prepare(source);
+            texture = cache.resolveTexture(source) as FakeRHITexture;
+            source.destroy();
+        });
+        expect(cache.diagnostics(source)).toBeNull();
+        expect(cache.collect(1)).toBe(3);
+        expect(texture?.nativeReleased).toBe(false);
+        backend.completeNextSubmission();
+        await inFlight.submission.done;
+        expect(texture?.nativeReleased).toBe(true);
+
+        // Reusing a logical source acquires fresh handles; a culled draw never needs to
+        // return just to detach its old storage. Cache teardown removes its observer too.
+        const next = runCacheFrame(frame, device, 2, cache, () => cache.prepare(source));
+        backend.completeNextSubmission();
+        await next.submission.done;
+        expect(cache.resolveTexture(source)).not.toBe(texture);
+        source.destroy();
+        expect(cache.diagnostics(source)).toBeNull();
+        expect(cache.collect(2)).toBe(3);
+        cache.destroy();
+        source.destroy();
+        frame.destroy();
+        registry.destroy();
+        backend.destroy();
+    });
+
     it('keeps deferred native texture release fenced until its submission completes', async () => {
         const backend = new FakeWebGPURHIBackend();
         const device = backend.createDevice();

@@ -2,6 +2,11 @@
 
 ### Rendering
 
+- Bake static diffuse lightmaps and visibility-aware probe fields with incremental cell
+  dependencies. Author and inspect them in Studio, stream coarse-to-fine lighting in exported
+  Players, and select a rolling WebGPU DDGI window with bounded updates for moving lights and
+  geometry.
+
 - Load and render 3D Gaussian captures with the optional WebGPU `@hilo/addon-gaussian-splatting`
   package. Visible clouds share a GPU radix sort and one indexed draw. Stable single-cloud views
   reuse submitted projections unless `cacheView` is disabled. Inspect PLY, SPLAT and legacy SPZ

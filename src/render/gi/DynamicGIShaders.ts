@@ -46,7 +46,7 @@ fn historyBin(base: u32, direction: vec3<f32>) -> vec4<f32> {
 }
 fn historyIrradiance(worldPosition: vec3<f32>, normal: vec3<f32>) -> vec3<f32> {
     if (params[5].w < 0.5) { return vec3<f32>(0.0); }
-    let origin = params[0].xyz;
+    let origin = previous[0].xyz;
     let spacing = params[1].xyz;
     let counts = params[2].xyz;
     var coordinate = (worldPosition - origin) / spacing;
@@ -349,14 +349,25 @@ fn main(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocation_index
     let counts = vec3<u32>(params[2].xyz);
     let probeCount = counts.x * counts.y * counts.z;
     let base = 4u + probe * 130u;
+    ${
+        settings.cellUpdates
+            ? `
+    let entry = params[8u + probe / 4u][probe % 4u];
+    let sourceProbe = u32(abs(entry)) - 1u;
+    let previousBase = 4u + min(sourceProbe, probeCount - 1u) * 130u;
+    let validHistory = params[5].w > 0.5 && sourceProbe < probeCount;
+    let scheduled = entry > 0.0;`
+            : `
+    let previousBase = base;
     let validHistory = params[5].w > 0.5;
+    let scheduled = (probe + probeCount - u32(params[5].x)) % probeCount < u32(params[5].y);`
+    }
     if (probe == 0u && lane < 4u) { current[lane] = params[lane]; }
     if (probe == 0u && lane == 0u) { textureStore(historyMarker, vec2<i32>(0), vec4<f32>(1.0)); }
-    let scheduled = (probe + probeCount - u32(params[5].x)) % probeCount < u32(params[5].y);
     if (!scheduled) {
         for (var item = lane; item < 130u; item += 64u) {
             var value = vec4<f32>(0.0);
-            if (validHistory) { value = previous[base + item]; }
+            if (validHistory) { value = previous[previousBase + item]; }
             current[base + item] = value;
         }
         return;
@@ -364,11 +375,12 @@ fn main(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocation_index
     let grid = vec3<u32>(probe % counts.x, (probe / counts.x) % counts.y, probe / (counts.x * counts.y));
     let nominal = params[0].xyz + vec3<f32>(grid) * params[1].xyz;
     var offset = vec3<f32>(0.0);
-    if (validHistory) { offset = previous[base].xyz; }
+    if (validHistory) { offset = previous[previousBase].xyz; }
     let origin = nominal + offset;
     // Stable, spatially decorrelated quadrature: changing all rays on each budgeted visit
     // made a static emitter/occluder look dynamic and moved probes between visits.
-    let phase = f32((probe * 747796405u + 2891336453u) & 65535u) * (2.0 * PI / 65536.0);
+    let phaseSeed = probe + u32(params[4].y);
+    let phase = f32((phaseSeed * 747796405u + 2891336453u) & 65535u) * (2.0 * PI / 65536.0);
     for (var ray = lane; ray < RAY_COUNT; ray += 64u) {
         let direction = rayDirection(ray, phase);
         let hit = trace(origin, direction, params[4].z, false);
@@ -399,8 +411,8 @@ fn main(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocation_index
         let minimumSpacing = min(params[1].x, min(params[1].y, params[1].z));
         // Once a probe is valid, its position remains fixed until the ray scene changes.
         // Inactive probes may continue escaping a solid within their bounded cell offset.
-        let geometryChanged = !validHistory || previous[base + 1u].y != params[6].w;
-        if (params[3].y > 0.5 && (geometryChanged || previous[base].w < 0.5)) {
+        let geometryChanged = !validHistory || previous[previousBase + 1u].y != params[6].w;
+        if (params[3].y > 0.5 && (geometryChanged || previous[previousBase].w < 0.5)) {
             if (backRatio > 0.25) { newOffset += backDirection * (nearestBack + minimumSpacing * 0.08); }
             else if (nearestFront < minimumSpacing * 0.12) { newOffset -= frontDirection * (minimumSpacing * 0.12 - nearestFront); }
             newOffset = clamp(newOffset, -params[1].xyz * 0.45, params[1].xyz * 0.45);
@@ -408,7 +420,7 @@ fn main(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocation_index
         let relocated = length(newOffset - offset) > minimumSpacing * 0.01;
         probeState = vec4<f32>(newOffset, select(0.0, 1.0, backRatio <= 0.25 && !relocated));
         var updates = 1.0;
-        if (validHistory) { updates += previous[base + 1u].w; }
+        if (validHistory) { updates += previous[previousBase + 1u].w; }
         probeMetadata = vec4<f32>(params[3].z, params[6].w, backRatio, min(updates, 65535.0));
         current[base] = probeState;
         current[base + 1u] = probeMetadata;
@@ -428,13 +440,13 @@ fn main(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocation_index
     }
     irradiance *= 4.0 / f32(RAY_COUNT);
     moments /= max(momentWeight, 0.000001);
-    let geometryHistoryValid = validHistory && previous[base].w >= 0.5 && probeState.w >= 0.5 && previous[base + 1u].y == params[6].w;
-    let radianceHistoryValid = geometryHistoryValid && previous[base + 1u].x == params[3].z;
+    let geometryHistoryValid = validHistory && previous[previousBase].w >= 0.5 && probeState.w >= 0.5 && previous[previousBase + 1u].y == params[6].w;
+    let radianceHistoryValid = geometryHistoryValid && previous[previousBase + 1u].x == params[3].z;
     let historyWeight = select(0.0, params[4].x, radianceHistoryValid);
     let momentHistoryWeight = select(0.0, params[4].x, geometryHistoryValid);
-    let oldIrradiance = previous[base + 2u + lane].rgb;
+    let oldIrradiance = previous[previousBase + 2u + lane].rgb;
     current[base + 2u + lane] = vec4<f32>(mix(irradiance, oldIrradiance, historyWeight), 1.0);
-    current[base + 66u + lane] = vec4<f32>(mix(moments, previous[base + 66u + lane].xy, momentHistoryWeight), 0.0, 0.0);
+    current[base + 66u + lane] = vec4<f32>(mix(moments, previous[previousBase + 66u + lane].xy, momentHistoryWeight), 0.0, 0.0);
 }
 `,
         entryPoint: 'main',
@@ -445,7 +457,7 @@ fn main(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocation_index
                 group: 0,
                 binding: 0,
                 kind: 'read-only-storage-buffer',
-                minBindingSize: 128
+                minBindingSize: settings.parameterBytes
             },
             {
                 name: 'triangles',

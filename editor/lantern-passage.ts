@@ -1,3 +1,4 @@
+import { rebakeSceneLighting } from './cell-lighting';
 import { assetHash, encodeAssetBytes, validateAsset, type ProjectAsset } from './assets';
 import { defaultAudioComponent, defaultPhysicsComponent } from './components';
 import { createProject, validateProject, type ProjectDocument } from './project';
@@ -172,6 +173,45 @@ function cell(courtyard: boolean): SceneDocument {
     };
 }
 
+function bakePassageLighting(scene: SceneDocument, courtyard: boolean): void {
+    // Two charts on the floor meet at the gate. Its collider and the scripted door stay independent.
+    // The door and courier receive probes, but their moving geometry never enters the static bake.
+    const sources = (near: boolean): string[] => {
+        const chart = near ? 'entry-paving' : 'exit-paving';
+        scene.nodes[chart] = {
+            ...node(
+                'mesh',
+                near ? 'Entry paving' : 'Exit paving',
+                vec3(near ? -2.5 : 2.5, 0.004, 0),
+                vec3(5, 1, 4)
+            ),
+            geometry: 'plane',
+            material: 'slate'
+        };
+        const ids = [chart, near ? 'west-stop' : 'east-stop'];
+        for (const i of near ? [0, 1, 2] : [3, 4, 5]) {
+            ids.push(`column-${String(i)}`, `${courtyard ? 'hedge' : 'wall'}-${String(i)}`);
+        }
+        if (!near) ids.push('lantern', 'lantern-glass');
+        return ids;
+    };
+    scene.lightingCells = {
+        entry: {
+            min: [-5, 0.02, -2.5],
+            max: [0, 3.4, 2.5],
+            sky: courtyard ? [0.22, 0.29, 0.32] : [0.11, 0.13, 0.16],
+            nodes: sources(true)
+        },
+        exit: {
+            min: [0, 0.02, -2.5],
+            max: [5, 3.4, 2.5],
+            sky: courtyard ? [0.22, 0.29, 0.32] : [0.11, 0.13, 0.16],
+            nodes: sources(false)
+        }
+    };
+    rebakeSceneLighting(scene);
+}
+
 function walk(destination: string, exitCondition: string): string {
     return `({
     start() { this.held = true; },
@@ -241,8 +281,11 @@ export function createLanternPassage(): ProjectDocument {
     const gate = hall.nodes['gate'];
     if (!gate?.components) throw new Error('Gatehouse is missing the interactive gate');
     gate.components.audio = { ...defaultAudioComponent(chime.id), autoplay: false };
+    const courtyard = cell(true);
+    bakePassageLighting(hall, false);
+    bakePassageLighting(courtyard, true);
     project.scenes['scene-main'] = hall;
-    project.scenes['courtyard'] = cell(true);
+    project.scenes['courtyard'] = courtyard;
     const sources: Record<string, string> = {
         wind: `({update(ctx) { ctx.setRotation(0,0,11 * Math.sin(ctx.time * 2.1 + ctx.position.x)); }})`,
         'outbound-route': walk('courtyard', 'ctx.position.x>2'),

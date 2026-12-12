@@ -1,3 +1,5 @@
+import { bakeLightingInWorker } from './cell-lighting-job';
+import { renderCellLightingInspector } from './cell-lighting-panel';
 import './style.css';
 import schemaUrl from './scene.schema.json?url';
 import { icon } from './icons';
@@ -487,11 +489,44 @@ function patchPropertyView(): void {
 function numberInput(name: string, value: number, extra = ''): string {
     return `<input type="number" aria-label="${name}" data-field="${name}" value="${String(value)}" step="0.1" ${extra}/>`;
 }
+let showLightingProbes = false;
+let activeLightingBake: AbortController | undefined;
+function bakeLighting(): void {
+    if (activeLightingBake || !canEditShared || isClosed()) return;
+    const epoch = authoringEpoch;
+    const request = new AbortController();
+    activeLightingBake = request;
+    notify('Baking changed lighting cells…');
+    void bakeLightingInWorker(scene, request.signal)
+        .then(baked => {
+            if (isClosed() || request.signal.aborted) return;
+            if (epoch !== authoringEpoch || !canEditShared) {
+                notify('Scene changed during the bake. Rebake the current scene.');
+                return;
+            }
+            commit(baked, 'Cell lighting baked');
+        })
+        .catch((cause: unknown) => {
+            if (!request.signal.aborted) notify(errorMessage(cause), true);
+        })
+        .finally(() => {
+            if (activeLightingBake === request) activeLightingBake = undefined;
+        });
+}
 function renderInspector(): void {
     const node = selected ? scene.nodes[selected] : undefined;
     if (!node) {
         element('#inspector-content').innerHTML =
             `<div class="selection-header"><span class="object-symbol">${icon('group')}</span><div><strong>Scene settings</strong><span>Document & environment</span></div></div><section class="property-section"><h3>${icon('down')}Document</h3>${field('Name', `<input data-field="scene-name" aria-label="Scene name" value="${escapeHtml(scene.name)}" maxlength="120"/>`)}<div class="property-field"><span>Units</span><span class="value-text">Meters · rotation in degrees</span></div><div class="property-field"><span>Format</span><span class="value-text">hilo3d-scene · version 3</span></div></section><section class="property-section"><h3>${icon('down')}Environment</h3>${field('Background', `<input type="color" data-field="background" aria-label="Background color" value="${scene.environment.background}"/>`)}${field('Ambient light', numberInput('ambient', scene.environment.ambientIntensity, 'min="0" max="10"'))}</section><div class="inspector-note">${icon('info')}Select an object in the scene collection or viewport to edit its properties.</div>`;
+        renderCellLightingInspector(element('#inspector-content'), scene, {
+            edit: mutate,
+            showProbes: showLightingProbes,
+            setShowProbes(value) {
+                showLightingProbes = value;
+                viewport?.setLightingProbePreview(value);
+            },
+            bake: bakeLighting
+        });
         return;
     }
     const transform = (['position', 'rotation', 'scale'] as const)
@@ -981,6 +1016,8 @@ async function action(name: string, trigger?: HTMLElement): Promise<void> {
                 next.nodes = Object.fromEntries(
                     Object.entries(next.nodes).filter(([id]) => !ids.has(id))
                 );
+                for (const cell of Object.values(next.lightingCells ?? {}))
+                    cell.nodes = cell.nodes.filter(id => !ids.has(id));
             }, 'Deleted selection');
             break;
         }
@@ -1686,6 +1723,7 @@ window.addEventListener('pagehide', event => {
                 console.error(cause);
             });
         componentPanel.destroy();
+        activeLightingBake?.abort();
         publishPanel.destroy();
         scriptPanel.destroy();
         permissionObserver.disconnect();

@@ -1,3 +1,5 @@
+import type Camera from '../../camera/Camera';
+import { CellProbeUpdates } from './CellProbeUpdates';
 import { RAY_TRIANGLE_FLOATS } from './scene/SceneGeometry';
 import { RAY_MATERIAL_BYTES, sameRayTexture, type RaySceneTexture } from './scene/SceneMaterials';
 import { SceneTextureAtlas } from './SceneTextureAtlas';
@@ -39,6 +41,8 @@ export { DDGI_GLSL_SAMPLING_SOURCE, createDynamicGlobalIlluminationShader };
 export interface DynamicGlobalIlluminationOptions {
     /** Position of the first probe. Defaults to (-4, 0, -4). */
     readonly origin?: Readonly<Vector3>;
+    /** Enable a movable lattice with priority updates around edited geometry, local lights and newly exposed cells. */
+    readonly cellUpdates?: boolean;
     /** Positive world-space separation on each axis. Defaults to (1, 1, 1). */
     readonly spacing?: Readonly<Vector3>;
     /** Probe counts on X/Y/Z, each at least two; total limited to 4096. Defaults to [9, 5, 9]. */
@@ -81,6 +85,8 @@ export interface DynamicGlobalIlluminationOptions {
 
 /** @internal Validated immutable DDGI settings, including exact allocation requirements. */
 export interface DynamicGlobalIlluminationSettings {
+    readonly cellUpdates: boolean;
+    readonly parameterBytes: number;
     readonly origin: Readonly<{ x: number; y: number; z: number }>;
     readonly spacing: Readonly<{ x: number; y: number; z: number }>;
     readonly probeCounts: readonly [number, number, number];
@@ -111,6 +117,10 @@ export interface DynamicGlobalIlluminationDiagnostics {
     readonly probeCount: number;
     /** Scheduled probes whose ray updates were submitted. */
     readonly updatedProbeCount: number;
+    /** Probes selected ahead of background updates in the last submitted cell update. */
+    readonly prioritizedProbeCount: number;
+    /** Probe slots with matching world positions in the previous submitted cell window. */
+    readonly overlappingProbeCount: number;
     /** Submitted primary rays; secondary light-visibility rays are not included. */
     readonly tracedRayCount: number;
     /** Current complete offscreen ray-scene triangle count. */
@@ -146,7 +156,7 @@ export interface DynamicGlobalIlluminationDiagnostics {
     readonly sceneUploadedBytes: number;
     /** Number of successful probe-update submissions. */
     readonly submittedFrameCount: number;
-    /** Number of scheduled frames needed to visit every probe. */
+    /** Upper bound on submitted frames to visit every probe in a stationary window. */
     readonly updateCycleFrames: number;
     /** Exact light count included in ray-hit direct illumination. */
     readonly lightCount: number;
@@ -222,12 +232,16 @@ export function snapshotDynamicGlobalIlluminationOptions(
         texturePolicy !== 'material-factor'
     )
         throw new TypeError('DDGI texturePolicy must be sample, error, exclude or material-factor');
+    if (input.cellUpdates !== undefined && typeof input.cellUpdates !== 'boolean')
+        throw new TypeError('DDGI cellUpdates must be boolean');
     const spacing = vector(input.spacing ?? new Vector3(1, 1, 1), 'spacing', 0.001);
     return Object.freeze({
         origin: vector(input.origin ?? new Vector3(-4, 0, -4), 'origin', -1_000_000),
         spacing,
         probeCounts,
         probeCount,
+        cellUpdates: input.cellUpdates ?? false,
+        parameterBytes: 128 + (input.cellUpdates ? Math.ceil(probeCount / 4) * 16 : 0),
         probeBufferBytes: DDGI_HEADER_VEC4S * 16 + probeCount * DDGI_PROBE_BYTES,
         raysPerProbe,
         maxProbesPerFrame: integer(
@@ -308,6 +322,7 @@ class ProbeHistoryInitializationPass implements ScriptableRenderPass<ProbeHistor
 
 /** @internal Complete offscreen inputs for one transactional probe update. */
 export interface DynamicGlobalIlluminationRecordInputs {
+    readonly camera?: Camera;
     readonly scene: Readonly<RayTracingSceneSnapshot>;
     readonly lights: readonly (PointLight | SpotLight | DirectionalLight | AreaLight)[];
     readonly historyValid?: boolean;
@@ -340,7 +355,10 @@ export class DynamicGlobalIlluminationController {
             buffer: 0 as RenderGraphBufferHandle
         }));
     readonly #historyKey = {};
-    readonly #parameterData = new Float32Array(32);
+    readonly #parameterData: Float32Array;
+    readonly #cellUpdates: CellProbeUpdates | null;
+    readonly #committedLights: Float32Array;
+    readonly #updateCycleFrames: number;
     readonly #lightData: Float32Array;
     readonly #lightUInts: Uint32Array;
     readonly #committedLightUInts: Uint32Array;
@@ -390,6 +408,12 @@ export class DynamicGlobalIlluminationController {
         context: RenderPipelineCreateContext
     ) {
         this.settings = settings;
+        this.#cellUpdates = settings.cellUpdates ? new CellProbeUpdates(settings) : null;
+        this.#parameterData = new Float32Array(settings.parameterBytes / 4);
+        const budget = settings.maxProbesPerFrame;
+        this.#updateCycleFrames = settings.cellUpdates
+            ? Math.ceil(settings.probeCount / Math.ceil(budget / 2)) * (budget === 1 ? 2 : 1)
+            : Math.ceil(settings.probeCount / budget);
         this.#intensity = settings.intensity;
         this.#environment = settings.environment;
         const allocated: StorageBuffer[] = [];
@@ -404,7 +428,7 @@ export class DynamicGlobalIlluminationController {
             return buffer;
         };
         try {
-            this.#params = create('DDGI volume and update parameters', 128);
+            this.#params = create('DDGI volume and update parameters', settings.parameterBytes);
             this.#triangles = create(
                 'DDGI offscreen world triangles',
                 settings.maxTriangles * RAY_TRIANGLE_FLOATS * 4
@@ -457,7 +481,10 @@ export class DynamicGlobalIlluminationController {
         this.#lightData = new Float32Array(settings.maxLights * 20);
         this.#lightUInts = new Uint32Array(this.#lightData.buffer);
         this.#committedLightUInts = new Uint32Array(settings.maxLights * 20);
+        this.#committedLights = new Float32Array(this.#committedLightUInts.buffer);
         this.#diagnostics = Object.freeze({
+            prioritizedProbeCount: 0,
+            overlappingProbeCount: 0,
             probeCount: settings.probeCount,
             updatedProbeCount: 0,
             tracedRayCount: 0,
@@ -472,7 +499,7 @@ export class DynamicGlobalIlluminationController {
             uploadedBytes: 0,
             sceneUploadedBytes: 0,
             submittedFrameCount: 0,
-            updateCycleFrames: Math.ceil(settings.probeCount / settings.maxProbesPerFrame),
+            updateCycleFrames: this.#updateCycleFrames,
             lightCount: 0,
             excludedLightCount: 0
         });
@@ -591,10 +618,32 @@ export class DynamicGlobalIlluminationController {
             !lightRevisionWrapped &&
             inputs.historyValid !== false;
         const cursor = valid ? this.#cursor : 0;
+        const region = this.#cellUpdates;
+        const origin = region?.origin ?? settings.origin;
+        if (region) {
+            region.begin(valid, this.#parameterData, inputs.camera !== undefined);
+            const bounds = scene.probeUpdateBounds;
+            if (
+                bounds &&
+                this.#sceneRevision === scene.baseRevision &&
+                scene.revision !== this.#sceneRevision
+            ) {
+                region.markBounds(
+                    bounds.min.x,
+                    bounds.min.y,
+                    bounds.min.z,
+                    bounds.max.x,
+                    bounds.max.y,
+                    bounds.max.z
+                );
+            }
+            if (valid && lightChanged) this.prioritizeLightChanges(region, lightCount);
+            region.schedule(this.#parameterData, this.#submittedFrames, inputs.camera);
+        }
         this.#parameterData.set([
-            settings.origin.x,
-            settings.origin.y,
-            settings.origin.z,
+            origin.x,
+            origin.y,
+            origin.z,
             this.#intensity,
             settings.spacing.x,
             settings.spacing.y,
@@ -607,7 +656,7 @@ export class DynamicGlobalIlluminationController {
             lightRevision,
             0,
             settings.hysteresis,
-            0,
+            region?.phaseOffset ?? 0,
             settings.maxRayDistance,
             settings.maxRayRadiance,
             cursor,
@@ -715,7 +764,8 @@ export class DynamicGlobalIlluminationController {
         this.#pendingTriangleCount = scene.triangleCount;
         this.#pendingNodeCount = scene.nodeCount;
         this.#pendingSceneUploadedBytes = sceneUploadedBytes;
-        this.#pendingUploadedBytes = 128 + Math.max(1, lightCount) * 80 + sceneUploadedBytes;
+        this.#pendingUploadedBytes =
+            settings.parameterBytes + Math.max(1, lightCount) * 80 + sceneUploadedBytes;
         this.#pendingExcludedMeshCount = scene.diagnostics.excludedMeshCount;
         this.#pendingExclusions = scene.diagnostics.exclusions;
         this.#pendingTexturedMeshCount = scene.diagnostics.texturedMeshCount;
@@ -731,6 +781,7 @@ export class DynamicGlobalIlluminationController {
         if (frameIndex !== this.#pendingFrame) return;
         this.#probeIndex = 1 - this.#probeIndex;
         this.#cursor = this.#pendingCursor;
+        this.#cellUpdates?.commit();
         this.#sceneRevision = this.#pendingSceneRevision;
         this.#committedTextures = this.#pendingTextures;
         this.#atlasInvalid = false;
@@ -742,6 +793,8 @@ export class DynamicGlobalIlluminationController {
         this.#invalidated = this.#pendingInvalidationRevision !== this.#invalidationRevision;
         this.#submittedFrames++;
         this.#diagnostics = Object.freeze({
+            overlappingProbeCount: this.#cellUpdates?.reused ?? 0,
+            prioritizedProbeCount: this.#cellUpdates?.prioritized ?? 0,
             probeCount: this.settings.probeCount,
             updatedProbeCount: this.settings.maxProbesPerFrame,
             tracedRayCount: this.settings.maxProbesPerFrame * this.settings.raysPerProbe,
@@ -756,9 +809,7 @@ export class DynamicGlobalIlluminationController {
             uploadedBytes: this.#pendingUploadedBytes,
             sceneUploadedBytes: this.#pendingSceneUploadedBytes,
             submittedFrameCount: this.#submittedFrames,
-            updateCycleFrames: Math.ceil(
-                this.settings.probeCount / this.settings.maxProbesPerFrame
-            ),
+            updateCycleFrames: this.#updateCycleFrames,
             lightCount: this.#pendingLightCount,
             excludedLightCount: this.#pendingExcludedLightCount
         });
@@ -771,6 +822,33 @@ export class DynamicGlobalIlluminationController {
         this.#pendingTextures = [];
         this.#pendingFrame = -1;
         this.#pendingOutput = null;
+    }
+
+    private prioritizeLightChanges(region: CellProbeUpdates, count: number): void {
+        for (let i = 0; i < Math.max(count, this.#committedLightCount); i++) {
+            const base = i * 20;
+            let changed = i >= count || i >= this.#committedLightCount;
+            for (let k = 0; !changed && k < 20; k++)
+                changed = this.#lightUInts[base + k] !== this.#committedLightUInts[base + k];
+            if (!changed) continue;
+            // Nearby probes receive priority. The reserved background work still reaches distant bounce.
+            if (i < count) this.markLocalLight(region, this.#lightData, base);
+            if (i < this.#committedLightCount)
+                this.markLocalLight(region, this.#committedLights, base);
+        }
+    }
+
+    private markLocalLight(region: CellProbeUpdates, lights: Float32Array, base: number): void {
+        if (lights[base + 7] === 2) return;
+        const x = lights[base] ?? 0,
+            y = lights[base + 1] ?? 0,
+            z = lights[base + 2] ?? 0;
+        region.markBounds(x, y, z, x, y, z);
+    }
+
+    setOrigin(origin: Readonly<Vector3>): void {
+        if (!this.#cellUpdates) throw new Error('DDGI cell updates are disabled');
+        this.#cellUpdates.setOrigin(origin);
     }
 
     setIntensity(intensity: number): void {

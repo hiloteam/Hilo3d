@@ -98,22 +98,15 @@ leases remains part of the work below.
 
 ## Lighting, shadows and reflections
 
-**Portable lighting.** The PBR evaluator already samples lightmaps, and materials can consume local
-reflection probes. First cook static irradiance and a small occlusion-aware probe grid for moving
-objects in one cell. Stream a lower-resolution border with its neighbor and document the blend with
-dynamic direct light. Compare a moving diffuse reference object, a metal object and a door opening
-at the cell boundary. Measure light leaks, transition discontinuity, bake/download size and bytes
-per lit pixel on both backends. [PBR evaluator](../src/shader/chunk/pbr_main.frag) ·
-[Probe fixtures](../test/spec/renderer/ReflectionProbes.test.ts).
+**Portable lighting.** The [cell lighting implementation](./BAKED_CELL_LIGHTING.md) cooks static
+charts and axial visibility-aware probes, exports independent cells and blends the current cell with
+a neighbor on both backends. Broader charting, textured transport and device-budget review remain
+open. Compare wall leakage and convergence on production assets at a matched grid density.
 
-**WebGPU lighting.** Today's DDGI uses a fixed probe volume, bounded ray updates and a software BVH
-that includes supported skin/morph, textured masks and decals. Start by measuring BVH build,
-refit/rebuild decisions, probe age and convergence after a light or occluder moves. Prototype a
-scrolling or cell-local field that reuses valid probes and prioritizes dirty regions at a fixed ray
-budget. Preserve the signed SSGI correction and the SSR replacement of the precise specular
-baseline. Check an emissive source leaving the screen, a mirror at a probe boundary and a camera
-teleport. Charge ray-scene CPU copies, GPU storage and convergence frames to the comparison.
-[DDGI contract](./DYNAMIC_GLOBAL_ILLUMINATION.md) · [SSR](./SCREEN_SPACE_REFLECTIONS.md) ·
+**WebGPU lighting.** The cell-update mode reuses overlapping DDGI slots and prioritizes newly
+exposed probes, changed local lights and refitted geometry under the existing ray budget. Compare
+BVH refit cost, update latency and convergence against the fixed-volume round-robin control on
+physical mobile and desktop devices. [DDGI contract](./DYNAMIC_GLOBAL_ILLUMINATION.md) ·
 [Atelier protocol](../benchmarks/ddgi/README.md).
 
 **Lights and shadow updates.** First stress the stable atlas and directional virtual pages with

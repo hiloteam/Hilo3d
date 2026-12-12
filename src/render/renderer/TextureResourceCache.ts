@@ -130,6 +130,8 @@ import {
 import type { TexturePixelData, TypedArray } from '../types';
 import Texture, {
     getTextureRecoveryBacking,
+    observeTextureDestroy,
+    unobserveTextureDestroy,
     prepareTextureUpload,
     type TextureMipmap
 } from '../../texture/Texture';
@@ -284,6 +286,7 @@ interface SamplerEntry {
 }
 
 interface TextureResourceRecord {
+    readonly onDestroy: () => void;
     readonly source: Texture<unknown>;
     handles: Readonly<TextureResourceHandles>;
     shape: Readonly<TextureShapeSnapshot>;
@@ -1480,6 +1483,7 @@ export class TextureResourceCache implements RHIUploadBatchParticipant {
         if (this.#state === 'destroyed') return;
         if (this.#state === 'active') this.rollback();
         for (const record of this.#recordSet) {
+            unobserveTextureDestroy(record.source, record.onDestroy);
             this.releaseTexturePair(record.handles);
             this.releaseSampler(record.sampler);
         }
@@ -1723,6 +1727,9 @@ export class TextureResourceCache implements RHIUploadBatchParticipant {
             throw error;
         }
         const record: TextureResourceRecord = {
+            onDestroy: () => {
+                this.detach(source);
+            },
             source,
             handles: freezeHandles(pair.texture, pair.view, sampler.handle),
             shape: Object.freeze({
@@ -1740,6 +1747,7 @@ export class TextureResourceCache implements RHIUploadBatchParticipant {
         };
         this.records.set(source, record);
         this.#recordSet.add(record);
+        observeTextureDestroy(source, record.onDestroy);
         return record;
     }
 
@@ -1902,6 +1910,7 @@ export class TextureResourceCache implements RHIUploadBatchParticipant {
     private discardUnsubmittedRecord(record: TextureResourceRecord): void {
         if (this.records.get(record.source) === record) this.records.delete(record.source);
         if (!this.#recordSet.delete(record)) return;
+        unobserveTextureDestroy(record.source, record.onDestroy);
         this.#deferredDetach.delete(record);
         let cleanupError: unknown;
         try {
@@ -1924,6 +1933,7 @@ export class TextureResourceCache implements RHIUploadBatchParticipant {
     private detachRecord(record: TextureResourceRecord): void {
         if (this.records.get(record.source) === record) this.records.delete(record.source);
         if (!this.#recordSet.delete(record)) return;
+        unobserveTextureDestroy(record.source, record.onDestroy);
         this.#deferredDetach.delete(record);
         let cleanupError: unknown;
         try {

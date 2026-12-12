@@ -1,3 +1,4 @@
+import { bakeLightingInWorker } from './cell-lighting-job';
 import { packPlayerContent } from './player-content';
 import { readBoundedResponse } from './bounded-response';
 import { assetHash } from './assets';
@@ -102,6 +103,13 @@ export async function exportPlayerArchive(
         if (data.length !== file.bytes || assetHash(data) !== file.sha256)
             throw new Error(`Player runtime integrity check failed: ${file.path}`);
         files.set(file.path, data);
+    }
+    // Publishing can follow an edit without a manual rebake. Use the same incremental worker
+    // and install results only in this export snapshot, leaving the open undo history untouched.
+    for (const [id, scene] of Object.entries(valid.scenes)) {
+        if (!scene.lightingCells) continue;
+        onProgress(`Checking baked lighting for ${scene.name}…`);
+        valid.scenes[id] = await bakeLightingInWorker(scene, signal);
     }
     onProgress('Packing scenes, scripts and assets…');
     const workspace = await exportProjectArchive(valid);

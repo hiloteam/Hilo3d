@@ -336,6 +336,38 @@ for (const backend of ['webgl2', 'webgpu'] as const) {
             ).toEqual(applied);
             await closeSource(page);
 
+            // Use the actual inspector and worker, then compare submitted pixels with the probe overlay.
+            await page.getByRole('button', { name: 'Scene settings', exact: true }).click();
+            await page.getByRole('button', { name: 'Add lighting cell', exact: true }).click();
+            await page.locator('#inspector-content summary').filter({ hasText: 'cell-1' }).click();
+            await page
+                .getByRole('listbox', { name: 'cell-1 static sources' })
+                .selectOption(['ground', 'side-plinth']);
+            await page.getByRole('button', { name: 'Rebake changed cells' }).click();
+            await expect(
+                page.locator('#inspector-content output').filter({ hasText: '4 × 3 × 4 probes' })
+            ).toHaveCount(1);
+            const baked = await openSource(page);
+            expect(baked.lightingCells?.['cell-1']?.baked?.asset.lightmaps[0]?.id).toBe('ground');
+            await closeSource(page);
+            const litPixels = viewportPixels(
+                await captureStableFrame(page, backend, { frames: 2 }),
+                bounds
+            );
+            const showProbes = page.getByRole('checkbox', {
+                name: 'Show active probes and cell bounds'
+            });
+            await showProbes.check();
+            const probes = viewportPixels(
+                await captureStableFrame(page, backend, { frames: 2 }),
+                bounds
+            );
+            expect(changedPixelCount(litPixels, probes)).toBeGreaterThan(100);
+            await showProbes.uncheck();
+            await page.getByRole('button', { name: 'Undo (⌘ Z)', exact: true }).click();
+            expect((await openSource(page)).lightingCells?.['cell-1']?.baked).toBeUndefined();
+            await closeSource(page);
+
             // BFCache suspension retains resources and resumes actual rendering.
             await page.evaluate(() =>
                 window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }))
