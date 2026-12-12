@@ -10,7 +10,7 @@ declarations and [changelog](../CHANGELOG.md) before choosing an API.
   transparency, [MAT1 surfaces](./MAT1_SURFACES.md) and the optional
   [WebGPU Gaussian splatting addon](./GAUSSIAN_SPLATTING.md).
 
-Alpha.10 is a release candidate pending npm publication. Verify each package separately.
+On 2026-12-12, npm listed all seven alpha.10 packages on `next`. Core `latest` remained 1.19.1.
 
 ## Install a matching release
 

@@ -1,6 +1,4 @@
-# 2.0.0-alpha.10 (release candidate)
-
-This section describes the prepared release source. npm publication is pending.
+# 2.0.0-alpha.10 (2026-12-12)
 
 ### Rendering
 

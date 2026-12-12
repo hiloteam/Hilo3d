@@ -6,7 +6,7 @@
 This index describes the current source documentation, which may include Unreleased features. For
 the 2.0 alpha install `hilo3d@next`, resolve an exact version, and use that package's declarations.
 The unqualified `latest` channel may select 1.x. All optional addons must match the exact core
-version. Alpha.10 is pending publication. Verify core and each requested addon on npm.
+version. Alpha.10 is published for core and all six addons. Check the current tags on npm.
 
 <!-- build-provenance -->
 
