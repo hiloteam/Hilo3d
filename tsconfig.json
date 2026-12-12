@@ -20,6 +20,9 @@
       "path": "./tsconfig.node.json"
     },
     {
+      "path": "./website/tsconfig.json"
+    },
+    {
       "path": "./addon-live2d/tsconfig.json"
     },
     {

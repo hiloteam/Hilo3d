@@ -3,7 +3,7 @@ import { extname, join, relative, resolve } from 'node:path';
 import { collectShaderModernityViolations } from './shader-modernity';
 
 const projectRoot = resolve(import.meta.dirname, '..');
-const maintainedRoots = ['src', 'examples', 'test', 'scripts'] as const;
+const maintainedRoots = ['src', 'examples', 'test', 'scripts', 'website'] as const;
 const forbiddenImplementationExtensions = new Set(['.js', '.jsx', '.mjs', '.cjs', '.cts']);
 const sourceExtensions = new Set([
     '.ts',

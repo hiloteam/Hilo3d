@@ -1,0 +1,261 @@
+.masthead {
+    position: sticky;
+    z-index: 5;
+    top: 0;
+    border-bottom: 1px solid var(--line);
+    background: #08090dfc;
+}
+
+.bar,
+.tools,
+#navigation,
+.dropdown summary,
+.github,
+.menu-toggle {
+    display: flex;
+    align-items: center;
+}
+
+.bar {
+    min-height: calc(var(--header) - 1px);
+    justify-content: space-between;
+    gap: 32px;
+}
+
+.brand {
+    gap: 9px;
+    font-size: 23px;
+    font-weight: 700;
+    letter-spacing: -0.04em;
+    line-height: 1;
+}
+.brand::before {
+    content: '';
+    width: 1.6em;
+    height: 1.6em;
+    background: linear-gradient(135deg, var(--highlight), var(--accent) 45%, var(--deep) 85%);
+    mask: url('../mark.svg') center/contain no-repeat;
+    transition: transform 0.4s;
+}
+.brand:hover::before {
+    transform: rotateY(180deg);
+}
+
+#navigation,
+.tools {
+    font-size: 14px;
+    font-weight: 480;
+    letter-spacing: -0.015em;
+}
+
+#navigation {
+    gap: clamp(22px, 2.6vw, 48px);
+    color: #c0c0c5;
+}
+
+#navigation > a,
+.dropdown summary {
+    position: relative;
+    line-height: 1.5;
+    padding-block: 12px;
+}
+
+#navigation > a[aria-current],
+#navigation > a:hover,
+.dropdown summary:hover,
+.dropdown[open] summary {
+    color: white;
+}
+
+#navigation > a::after {
+    content: '';
+    position: absolute;
+    inset: auto 0 calc(50% - var(--header) / 2);
+    height: 2px;
+    background: var(--accent);
+    transform: scaleX(0);
+    transition: transform 0.2s;
+}
+#navigation > a:is([aria-current], :hover)::after {
+    transform: scaleX(1);
+    box-shadow: 0 -2px 14px color-mix(in srgb, var(--accent) 58%, transparent);
+}
+
+.tools {
+    gap: clamp(18px, 2vw, 36px);
+}
+
+.tools .editor-link {
+    min-height: 39px;
+    padding-inline: 16px;
+    font-size: 13px;
+    gap: 10px;
+    color: #0a0b0f;
+    font-weight: 620;
+    border-color: #fff7;
+    background: #f2f4fa;
+}
+
+.tools .editor-link:hover {
+    border-color: white;
+    background: white;
+}
+
+.tools .editor-link:hover svg {
+    transform: translate(1px, -1px);
+}
+
+.github {
+    font-size: 18px;
+    height: 40px;
+}
+
+.github:hover {
+    color: var(--accent);
+}
+
+.dropdown {
+    position: relative;
+}
+
+.dropdown summary {
+    gap: 7px;
+}
+
+.dropdown summary svg:last-child {
+    width: 14px;
+    height: 14px;
+    transition: transform 0.2s;
+}
+
+.dropdown[open] summary svg:last-child {
+    transform: rotate(180deg);
+}
+
+.dropdown-list {
+    position: absolute;
+    z-index: 2;
+    top: calc(100% + 6px);
+    left: -18px;
+    min-width: 175px;
+    padding: 6px;
+    display: grid;
+    background: #1a1a1d;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    box-shadow: 0 12px 48px #0006;
+}
+
+.dropdown-list > * {
+    text-align: left;
+    padding: 12px;
+    border-radius: 5px;
+}
+
+.dropdown-list > :is(a, button):hover {
+    color: white;
+    background: #ffffff10;
+}
+
+.languages summary {
+    font-size: 13px;
+}
+
+.languages svg:first-child {
+    width: 19px;
+    height: 19px;
+}
+
+.languages .dropdown-list {
+    right: 0;
+    left: auto;
+    min-width: 135px;
+}
+
+.languages [aria-pressed='true'] {
+    color: var(--accent);
+}
+
+.bar .menu-toggle,
+.mobile-editor {
+    display: none;
+}
+
+@media (max-width: 1100px) {
+    #navigation {
+        gap: 20px;
+    }
+}
+
+@media (max-width: 960px) {
+    .masthead:has(.menu-toggle[hidden]) {
+        position: static;
+    }
+    .bar {
+        flex-wrap: wrap;
+        gap: 0 20px;
+    }
+    .bar .menu-toggle {
+        display: flex;
+        justify-content: center;
+        order: 2;
+        height: 44px;
+        width: 38px;
+        margin-right: -8px;
+        font-size: 18px;
+    }
+    .menu-toggle[aria-expanded='false'] svg:last-child,
+    .menu-toggle[aria-expanded='true'] svg:first-child,
+    .menu-toggle[aria-expanded='false']:not([hidden]) + #navigation {
+        display: none;
+    }
+    #navigation {
+        order: 3;
+        flex-basis: 100%;
+        display: grid;
+        gap: 0;
+        padding: 12px var(--gutter) 20px;
+        background: #101011;
+        border-block: 1px solid var(--line);
+        max-height: calc(100dvh - var(--header));
+        overflow-y: auto;
+    }
+    .menu-toggle:not([hidden]) + #navigation {
+        position: absolute;
+        inset: 100% 0 auto;
+        box-shadow: 0 16px 30px #0005;
+    }
+    #navigation > a[aria-current] {
+        color: var(--accent);
+    }
+    #navigation > a::after {
+        display: none;
+    }
+    #navigation .dropdown-list {
+        position: static;
+        box-shadow: none;
+    }
+    .tools {
+        margin-left: auto;
+        gap: 20px;
+    }
+}
+
+@media (max-width: 600px) {
+    .bar {
+        column-gap: 12px;
+    }
+    .mobile-editor {
+        display: block;
+    }
+    .brand {
+        font-size: 20px;
+        gap: 6px;
+    }
+    .tools .editor-link {
+        display: none;
+    }
+    .tools {
+        gap: 14px;
+    }
+}

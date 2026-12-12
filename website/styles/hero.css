@@ -1,0 +1,412 @@
+.hero {
+    position: relative;
+    isolation: isolate;
+    background: var(--page);
+    border-bottom: 1px solid var(--line);
+}
+
+.simulation,
+.simulation canvas,
+.still,
+.simulation::after {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+}
+.simulation {
+    overflow: hidden;
+    background: var(--page);
+}
+.simulation:fullscreen {
+    width: 100vw;
+    height: 100vh;
+}
+.simulation canvas {
+    opacity: 0;
+    transition: opacity 0.45s;
+}
+.simulation.ready canvas {
+    opacity: 1;
+}
+.still {
+    object-fit: cover;
+    object-position: 73% center;
+}
+.simulation::after {
+    content: '';
+    pointer-events: none;
+    background:
+        linear-gradient(90deg, #06080edf, rgba(6, 8, 14, 0.68) 23%, transparent 59%),
+        linear-gradient(0deg, var(--page), transparent 23%);
+}
+.simulation:fullscreen::after {
+    display: none;
+}
+.simulation:fullscreen .enter,
+.simulation:not(:fullscreen) .exit {
+    display: none;
+}
+.hero-layout {
+    display: grid;
+    min-height: clamp(540px, 43.5vw, 800px);
+    position: relative;
+    pointer-events: none;
+    padding-block: clamp(42px, 4.4vw, 82px) clamp(100px, 7.5vw, 136px);
+}
+
+.intro {
+    align-self: center;
+}
+
+.release,
+.eyebrow {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    color: var(--accent);
+    font: 600 13px/1.4 var(--mono);
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+}
+
+.release {
+    width: fit-content;
+    padding-block: 8px;
+}
+
+.release svg {
+    margin-left: -6px;
+    width: 14px;
+    height: 14px;
+}
+
+.release:hover {
+    color: var(--highlight);
+}
+
+.intro h1 {
+    width: fit-content;
+    margin: 13px 0 19px -0.058em;
+    font-size: clamp(96px, 9.65vw, 164px);
+    font-weight: 685;
+    line-height: 1;
+    letter-spacing: -0.043em;
+    color: var(--white);
+}
+.intro h1 span {
+    margin-left: 0.018em;
+    background: linear-gradient(144deg, var(--highlight) 6%, var(--accent) 45%, var(--deep) 90%);
+    background-clip: text;
+    color: transparent;
+    filter: drop-shadow(0 0 26px color-mix(in srgb, var(--deep) 16%, transparent));
+}
+@media (forced-colors: active) {
+    .intro h1,
+    .intro h1 span {
+        color: CanvasText;
+    }
+}
+
+.intro p {
+    max-width: min(43vw, 630px);
+    font-size: clamp(18px, 1.4vw, 23px);
+    font-weight: 360;
+    letter-spacing: -0.02em;
+    line-height: 1.55;
+    color: #d6dae3;
+    text-wrap: balance;
+}
+
+.intro p:lang(zh) {
+    font-weight: 420;
+    line-height: 1.75;
+    letter-spacing: 0.012em;
+}
+
+@media (min-width: 1051px) {
+    .intro p span {
+        display: block;
+    }
+}
+
+.intro .actions {
+    margin-top: clamp(30px, 2.4vw, 44px);
+}
+
+.intro :is(a, p, h1) {
+    pointer-events: auto;
+}
+.hero .button,
+.simulation-controls .round {
+    backdrop-filter: none;
+}
+.intro .button:not(.primary),
+.simulation-controls .round {
+    background-color: rgba(26, 24, 26, 0.65);
+}
+.intro .button:not(.primary):hover,
+.simulation-controls .round:hover {
+    background-color: #3a3231;
+}
+.simulation-controls,
+.render-label,
+.motion span:not(.visually-hidden) {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+.simulation-controls,
+.unavailable {
+    position: absolute;
+    right: max(var(--gutter), 50% - 740px);
+    bottom: clamp(22px, 2.25vw, 42px);
+    z-index: 1;
+}
+.simulation-controls {
+    left: max(var(--gutter), 50% - 740px);
+    pointer-events: none;
+}
+.simulation-controls :is(button, .spectra) {
+    pointer-events: auto;
+}
+.spectra {
+    display: flex;
+    align-items: center;
+    margin-right: auto;
+    gap: 3px;
+}
+.spectra > span {
+    color: #c0c3cf;
+    font: 500 12px/1 var(--mono);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    margin-right: 12px;
+}
+.spectra label {
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 42px;
+    position: relative;
+}
+.spectra input {
+    cursor: pointer;
+    appearance: none;
+    width: 26px;
+    height: 26px;
+    margin: 0;
+    border-radius: 50%;
+    --tone: #ff632c;
+    --light: #ffe9af;
+    --dark: #651201;
+    background:
+        linear-gradient(155deg, transparent 38%, var(--light) 50%, transparent 55%),
+        radial-gradient(
+            circle at 36% 30%,
+            var(--light),
+            var(--tone) 30%,
+            var(--dark) 73%,
+            var(--tone)
+        );
+    box-shadow: inset 0 0 1px 1px #ffffff3d;
+    transition:
+        transform 0.24s,
+        box-shadow 0.24s;
+}
+.spectra input[value='ion'] {
+    --tone: #299bff;
+    --light: #aaffff;
+    --dark: #08187e;
+}
+.spectra input[value='nova'] {
+    --tone: #d65fff;
+    --light: #ffccf2;
+    --dark: #4f026c;
+}
+.spectra input:checked {
+    box-shadow:
+        0 0 0 3px var(--page),
+        0 0 0 4.5px var(--tone),
+        0 0 16px color-mix(in srgb, var(--tone) 42%, transparent);
+}
+.spectra input:focus-visible {
+    outline: 2px solid white;
+    outline-offset: 6px;
+}
+.spectra label span {
+    position: absolute;
+    bottom: calc(100% + 6px);
+    padding: 6px 10px;
+    white-space: nowrap;
+    color: white;
+    border: 1px solid var(--line);
+    border-radius: 5px;
+    background: var(--surface);
+    font-size: 12px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s;
+}
+.spectra label:has(:focus-visible) span {
+    opacity: 1;
+}
+@media (hover: hover) {
+    .spectra label:hover input {
+        transform: scale(1.1);
+    }
+    .spectra label:hover span {
+        opacity: 1;
+    }
+}
+.unavailable {
+    font-size: 12px;
+    color: var(--muted);
+}
+.render-label {
+    margin-right: 8px;
+    font-size: 13px;
+    text-shadow: 0 1px 4px #000;
+}
+.backend {
+    display: flex;
+    align-items: center;
+    color: #e0ddd8;
+    font: 13px var(--mono);
+}
+.backend::before {
+    content: '';
+    height: 12px;
+    width: 1px;
+    margin-right: 10px;
+    background: #fff5;
+}
+.render-label::before {
+    content: '';
+    border-radius: 50%;
+    width: 6px;
+    height: 6px;
+    background: var(--accent);
+    box-shadow: 0 0 10px var(--accent);
+}
+.motion svg {
+    stroke-width: 3.3;
+}
+.fullscreen svg {
+    width: 17px;
+}
+.simulation:not(.running) .when-running,
+.simulation.running .when-paused,
+.simulation:not(.running) .render-label::before {
+    display: none;
+}
+.visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+@media (max-width: 1050px) {
+    .simulation:not(:fullscreen)::after {
+        background:
+            linear-gradient(90deg, #08090df2, rgba(8, 9, 13, 0.8) 38%, transparent 61%),
+            linear-gradient(0deg, var(--page), transparent 21%);
+    }
+    .intro p {
+        max-width: 48vw;
+    }
+}
+
+@media (max-width: 830px) {
+    .intro h1 {
+        font-size: 92px;
+    }
+    .intro p {
+        font-size: 17px;
+    }
+    .intro .button {
+        padding-inline: 16px;
+        font-size: 14px;
+    }
+}
+
+@media (max-width: 700px) {
+    .still {
+        object-position: center;
+    }
+    .hero {
+        background: var(--page);
+    }
+    .hero-layout {
+        min-height: unset;
+        padding-block: clamp(270px, 77vw, 407px) 8px;
+    }
+    .simulation:not(:fullscreen) {
+        height: clamp(258px, 74vw, 390px);
+    }
+    .simulation:not(:fullscreen)::after {
+        background: linear-gradient(0deg, var(--page) 0%, transparent 23%);
+    }
+    .simulation-controls {
+        right: var(--gutter);
+        bottom: 0;
+        gap: 8px;
+    }
+    .simulation:fullscreen .simulation-controls {
+        bottom: 22px;
+    }
+    .spectra > span,
+    .simulation .render-label {
+        display: none;
+    }
+    .spectra input {
+        width: 21px;
+        height: 21px;
+    }
+    .spectra label {
+        width: 36px;
+    }
+    .unavailable {
+        top: 10px;
+        bottom: auto;
+        font-size: 11px;
+        color: white;
+        text-shadow: 0 1px 3px black;
+    }
+    .simulation-controls .round {
+        width: 36px;
+        height: 36px;
+    }
+    .intro {
+        padding-bottom: 32px;
+    }
+    .release {
+        font-size: 11px;
+    }
+    .intro h1 {
+        font-size: clamp(72px, 19vw, 104px);
+        margin-block: 4px 14px;
+    }
+    .intro p {
+        max-width: 480px;
+        font-size: 16px;
+        text-wrap: balance;
+    }
+    .intro .actions {
+        margin-top: 24px;
+        gap: 10px;
+    }
+    .intro .button {
+        font-size: clamp(12px, 3.35vw, 15px);
+        padding-inline: clamp(11px, 4vw, 22px);
+        gap: 7px;
+    }
+}
+@media (max-width: 380px) {
+    .intro .button {
+        padding-inline: 10px;
+    }
+}

@@ -1,0 +1,242 @@
+.feature-heading {
+    display: grid;
+    grid-template-columns: 1.1fr 1fr;
+    gap: 7%;
+    align-items: end;
+    margin-bottom: clamp(34px, 4vw, 68px);
+}
+.feature-heading h2 {
+    font-size: clamp(42px, 4vw, 72px);
+    line-height: 1.12;
+    margin-top: 18px;
+    max-width: 14ch;
+}
+#features-title:lang(zh) {
+    white-space: pre-line;
+    line-height: 1.25;
+}
+.feature-heading .text-link {
+    margin-top: 16px;
+}
+
+.features {
+    position: relative;
+    display: grid;
+    align-content: center;
+    padding-left: 60%;
+    min-height: clamp(410px, 33vw, 576px);
+}
+.feature {
+    border-bottom: 1px solid var(--line);
+}
+.feature:first-child {
+    border-top: 1px solid var(--line);
+}
+.feature label {
+    display: flex;
+    align-items: center;
+    cursor: pointer;
+    font-weight: 540;
+    font-size: clamp(18px, 1.55vw, 25px);
+    line-height: 1.25;
+    padding-block: clamp(18px, 1.7vw, 32px);
+    gap: 16px;
+    letter-spacing: -0.03em;
+    color: #b9bdca;
+    transition: color 0.2s;
+}
+.feature label::after {
+    content: '';
+    margin: 0 6px 4px auto;
+    width: 9px;
+    height: 9px;
+    border: solid currentColor;
+    border-width: 0 1.5px 1.5px 0;
+    rotate: 45deg;
+    transition: rotate 0.3s;
+}
+.feature label svg {
+    stroke-width: 1.55;
+}
+.feature label:is(:hover, :has(:checked)) {
+    color: white;
+}
+.feature label:is(:hover, :has(:checked)) svg {
+    color: var(--accent);
+}
+.feature label:has(:focus-visible) {
+    outline: 2px solid var(--accent);
+}
+.feature label:has(:checked)::after {
+    rotate: 225deg;
+    margin-top: 8px;
+    color: var(--accent);
+}
+.feature:not(:has(:checked)) .feature-body {
+    display: none;
+}
+.feature-body {
+    padding-bottom: 26px;
+    margin-top: -5px;
+}
+.feature-body .text-link {
+    margin-top: 18px;
+}
+
+.study {
+    --split: 42%;
+    isolation: isolate;
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 54%;
+    border-radius: var(--radius);
+    overflow: hidden;
+    background: var(--surface);
+    box-shadow: 0 20px 50px #0002;
+}
+.study::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    border: 1px solid var(--line);
+    pointer-events: none;
+}
+.study img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+.study .before {
+    clip-path: inset(0 calc(100% - var(--split)) 0 0);
+}
+.study figcaption {
+    position: absolute;
+    top: 20px;
+    inset-inline: 20px;
+    display: flex;
+    justify-content: space-between;
+}
+.study figcaption span {
+    background: #080b12b8;
+    padding: 7px 10px;
+    font: 500 11px var(--mono);
+    letter-spacing: 0.09em;
+    border-radius: 4px;
+    text-transform: uppercase;
+}
+.study input {
+    position: absolute;
+    z-index: 1;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: ew-resize;
+}
+.study .handle {
+    position: absolute;
+    left: var(--split);
+    top: 50%;
+    translate: -50% -50%;
+    color: var(--page);
+    background: white;
+    border: 1px solid white;
+    border-radius: 50%;
+    width: 42px;
+    height: 42px;
+    display: grid;
+    place-items: center;
+    box-shadow: 0 3px 18px #0006;
+    transition: background-color 0.2s;
+    pointer-events: none;
+}
+.handle svg {
+    stroke-width: 2.2;
+}
+.handle::before,
+.handle::after {
+    content: '';
+    position: absolute;
+    bottom: 100%;
+    width: 2px;
+    height: 800px;
+    background: linear-gradient(transparent, #fffd);
+    box-shadow: 0 0 5px #0003;
+}
+.handle::after {
+    top: 100%;
+    rotate: 180deg;
+}
+.study input[hidden] + .handle {
+    display: none;
+}
+.study input:is(:hover, :focus-visible) + .handle {
+    background: var(--accent);
+}
+.study:has(:focus-visible) {
+    outline: 2px solid var(--accent);
+    outline-offset: 4px;
+}
+@media (prefers-reduced-motion: no-preference) {
+    @keyframes reveal-study {
+        from {
+            opacity: 0.45;
+        }
+    }
+    .feature-body {
+        animation: reveal-study 0.32s ease-out;
+    }
+}
+/* The figure sits beside every row on desktop, and in the selected row on mobile. */
+@media (max-width: 940px) {
+    .features {
+        padding-left: 54%;
+    }
+    .study {
+        width: 50%;
+    }
+    .feature-heading {
+        gap: 5%;
+        grid-template-columns: 1fr 1fr;
+    }
+}
+@media (max-width: 800px) {
+    .feature-heading,
+    .features {
+        display: block;
+    }
+    .feature-heading h2 {
+        margin-bottom: 15px;
+        font-size: 36px;
+    }
+    .features {
+        padding-left: 0;
+        min-height: 0;
+    }
+    .study {
+        position: relative;
+        margin-top: 20px;
+        inset: auto;
+        width: 100%;
+        aspect-ratio: 1.5;
+    }
+    .study figcaption {
+        top: 14px;
+        inset-inline: 14px;
+    }
+    .study .handle {
+        width: 36px;
+        height: 36px;
+    }
+    .feature label {
+        gap: 12px;
+        letter-spacing: -0.02em;
+    }
+    .feature-body {
+        margin-top: 0;
+    }
+}

@@ -3,498 +3,744 @@
     <head>
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta name="theme-color" content="#0b0b0c" />
+        <title data-zh="Hilo3D — 开源 Web 图形引擎">Hilo3D — Open-source web graphics engine</title>
         <meta
             name="description"
-            content="Hilo3D is a modern Web graphics engine with a portable RHI, validated Render Graph, scriptable render pipeline, and native WebGPU and WebGL 2 backends."
+            content="Build real-time 2D and 3D experiences in TypeScript with Hilo3D. Explore WebGPU and WebGL 2 examples, open Hilo Studio, or start your first scene."
         />
-        <meta name="theme-color" content="#070a10" />
-        <meta property="og:title" content="Hilo3D — Modern Web graphics engine" />
+        <meta property="og:title" content="Hilo3D — Open-source web graphics engine" />
         <meta
             property="og:description"
-            content="Build realtime 2D and 3D experiences with a modern rendering architecture for WebGPU and WebGL 2."
+            content="Build real-time 2D and 3D experiences for the web with TypeScript, WebGPU and WebGL 2."
         />
         <meta property="og:type" content="website" />
         <meta property="og:url" content="https://hilo3d.js.org/" />
         <meta property="og:image" content="https://hilo3d.js.org/og.png" />
-        <meta property="og:image:width" content="1729" />
-        <meta property="og:image:height" content="910" />
+        <meta property="og:image:width" content="1200" />
+        <meta property="og:image:height" content="630" />
         <meta name="twitter:card" content="summary_large_image" />
-        <meta name="twitter:title" content="Hilo3D — Modern Web graphics engine" />
-        <meta
-            name="twitter:description"
-            content="Build realtime 2D and 3D experiences with a modern rendering architecture for WebGPU and WebGL 2."
+        <link rel="icon" type="image/svg+xml" href="./mark.svg" />
+        <link
+            rel="preload"
+            href="./fonts/sora-latin.woff2"
+            as="font"
+            type="font/woff2"
+            crossorigin
         />
-        <meta name="twitter:image" content="https://hilo3d.js.org/og.png" />
-        <title>Hilo3D — Modern Web graphics engine</title>
         <link rel="stylesheet" href="./styles.css" />
+        <script type="module" src="./main.ts"></script>
     </head>
     <body>
-        <a class="skipLink" href="#main">Skip to content</a>
-        <div class="ambientGrid" aria-hidden="true"></div>
-        <div class="ambientGlow ambientGlowMint" aria-hidden="true"></div>
-        <div class="ambientGlow ambientGlowBlue" aria-hidden="true"></div>
-
-        <header class="siteHeader">
-            <div class="headerInner sectionShell">
-                <a class="brand" href="./" aria-label="Hilo3D home">
-                    <span class="brandSymbol" aria-hidden="true">
-                        <img src="./assets/hilo3d-logo.png" alt="" width="2400" height="640" />
-                    </span>
-                    <span class="brandName">Hilo3D</span>
+        <a class="skip" href="#main" data-zh="跳到正文">Skip to content</a>
+        <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7" /></symbol>
+            <symbol id="out" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13" /></symbol>
+            <symbol id="chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></symbol>
+            <symbol id="close" viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5" /></symbol>
+            <symbol id="grid" viewBox="0 0 24 24">
+                <rect x="3" y="3" width="7" height="7" rx="1" />
+                <rect x="14" y="3" width="7" height="7" rx="1" />
+                <rect x="3" y="14" width="7" height="7" rx="1" />
+                <rect x="14" y="14" width="7" height="7" rx="1" />
+            </symbol>
+            <symbol id="play" viewBox="0 0 24 24">
+                <path
+                    fill="currentColor"
+                    stroke="none"
+                    d="M6 4.5a1 1 0 0 1 1.5-.87l13 7.5a1 1 0 0 1 0 1.74l-13 7.5a1 1 0 0 1-1.5-.87z"
+                />
+            </symbol>
+        </svg>
+        <header class="masthead">
+            <div class="shell bar">
+                <a class="brand" href="#home" aria-label="Hilo3D home" data-zh="Hilo3D 首页">
+                    Hilo3D
                 </a>
-                <nav class="mainNavigation" aria-label="Main navigation">
-                    <a href="#examples">Examples</a>
-                    <a href="#why">Architecture</a>
-                    <a href="#showcase">Showcase</a>
-                    <a href="./editor/">Editor</a>
-                    <a href="./docs/">Docs</a>
-                    <a href="./llms.txt">AI docs</a>
-                    <a href="./docs/modules/Hilo3d.html">API</a>
-                </nav>
-                <a
-                    class="headerAction"
-                    href="https://github.com/hiloteam/Hilo3d"
-                    target="_blank"
-                    rel="noreferrer"
+                <button
+                    class="menu-toggle"
+                    aria-expanded="false"
+                    aria-controls="navigation"
+                    aria-label="Menu"
+                    data-zh="菜单"
+                    hidden
                 >
-                    GitHub <span aria-hidden="true">↗</span>
-                </a>
+                    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 8h20M2 16h20" /></svg>
+                    <svg aria-hidden="true"><use href="#close" /></svg>
+                </button>
+                <nav id="navigation" aria-label="Main" data-zh="主导航">
+                    <a href="#home" aria-current="location" data-zh="首页">Home</a>
+                    <a href="#examples" data-zh="示例">Examples</a>
+                    <a href="#why" data-zh="引擎特性">Features</a>
+                    <a href="#showcase" data-zh="应用案例">Showcase</a>
+                    <a href="./editor/" class="mobile-editor" data-zh="打开编辑器">Open Editor</a>
+                    <details class="dropdown">
+                        <summary>
+                            <span data-zh="开发文档">Docs</span
+                            ><svg aria-hidden="true"><use href="#chevron" /></svg>
+                        </summary>
+                        <div class="dropdown-list">
+                            <a
+                                href="./docs/"
+                                data-zh-href="./docs/documents/README_ZH.html"
+                                data-zh="引擎文档"
+                                >Documentation</a
+                            >
+                            <a href="./docs/modules/Hilo3d.html" data-zh="API 参考"
+                                >API reference</a
+                            >
+                            <a href="./docs/documents/CHANGELOG.html" data-zh="更新日志"
+                                >Changelog</a
+                            >
+                            <a href="./llms.txt" data-zh="AI 文档索引">AI docs</a>
+                        </div>
+                    </details>
+                </nav>
+                <div class="tools">
+                    <details class="dropdown languages" hidden>
+                        <summary aria-label="Language" data-zh="切换语言">
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                                <circle cx="12" cy="12" r="9.5" />
+                                <ellipse cx="12" cy="12" rx="4" ry="9.5" />
+                                <path d="M2.5 12h19" />
+                            </svg>
+                            <span data-zh="中文">EN</span>
+                            <svg aria-hidden="true"><use href="#chevron" /></svg>
+                        </summary>
+                        <div class="dropdown-list">
+                            <button lang="en" type="button">English</button>
+                            <button lang="zh-CN" type="button">简体中文</button>
+                        </div>
+                    </details>
+                    <a class="github" href="https://github.com/hiloteam/Hilo3d" aria-label="GitHub">
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path
+                                fill="currentColor"
+                                stroke="none"
+                                d="M12 .3A12 12 0 0 0 8.2 23.68c.6.1.82-.26.82-.58v-2.23c-3.34.73-4.04-1.42-4.04-1.42-.55-1.38-1.34-1.75-1.34-1.75-1.09-.75.08-.73.08-.73 1.2.08 1.84 1.24 1.84 1.24 1.07 1.84 2.81 1.31 3.5 1 .11-.77.42-1.3.76-1.6-2.66-.3-5.47-1.34-5.47-5.93 0-1.31.47-2.39 1.24-3.23-.12-.3-.54-1.52.12-3.18 0 0 1.01-.32 3.3 1.23a11.51 11.51 0 0 1 6 0c2.29-1.55 3.3-1.23 3.3-1.23.66 1.66.24 2.88.12 3.18a4.63 4.63 0 0 1 1.24 3.23c0 4.6-2.81 5.62-5.48 5.92.43.37.81 1.1.81 2.22v3.28c0 .32.22.69.83.57A12 12 0 0 0 12 .3Z"
+                            />
+                        </svg>
+                    </a>
+                    <a class="button editor-link" href="./editor/">
+                        <span data-zh="打开编辑器">Open Editor</span
+                        ><svg aria-hidden="true"><use href="#out" /></svg>
+                    </a>
+                </div>
             </div>
         </header>
 
         <main id="main">
-            <section class="hero sectionShell">
-                <div class="heroCopy">
-                    <p class="eyebrow"><span></span> Modern Web graphics engine</p>
-                    <h1>
-                        <span>Render the web.</span>
-                        <em>Own every frame.</em>
-                    </h1>
-                    <p class="heroDescription">
-                        Build high-performance 2D and 3D experiences with a modern TypeScript
-                        graphics engine. Run the same scene on WebGPU and WebGL 2, customize every
-                        render pass, and stay in control from scene to screen.
-                    </p>
-                    <div class="heroCapabilities" aria-label="Rendering capabilities">
-                        <span>2D + 3D</span>
-                        <span>PBR + glTF</span>
-                        <span>HDR + Post FX</span>
-                        <span>GPU Compute</span>
-                    </div>
-                    <div class="heroActions">
-                        <a class="button buttonPrimary" href="./docs/">
-                            Start building <span aria-hidden="true">→</span>
-                        </a>
-                        <a class="button buttonSecondary" href="./examples/list.html">
-                            Explore 70+ examples
-                        </a>
-                    </div>
-                    <div class="installLine" aria-label="Install Hilo3D with npm">
-                        <span aria-hidden="true">$</span>
-                        <code>npm install --save-exact hilo3d@next</code>
-                        <small>WebGPU · WebGL 2</small>
-                    </div>
-                </div>
-
-                <div class="heroArtwork">
-                    <div class="artworkHeader" aria-hidden="true">
-                        <span><i></i> Live rendering system</span>
-                        <span>One shared frontend</span>
-                    </div>
-                    <div class="artworkScene">
+            <section id="home" class="hero" aria-labelledby="name">
+                <div class="simulation">
+                    <picture>
+                        <source media="(max-width: 700px)" srcset="./media/accretion-small.webp" />
                         <img
-                            src="./assets/hero-game-world.webp"
-                            alt="Stylized game world concept with a luminous gateway and floating islands"
-                            width="1568"
-                            height="1003"
-                            decoding="async"
+                            class="still"
+                            src="./media/accretion.webp"
+                            width="1440"
+                            height="634"
+                            alt="Light bends around a black hole and its glowing accretion disk."
+                            data-zh="发光的吸积盘在黑洞周围形成弯曲的光环。"
                             fetchpriority="high"
                         />
-                        <span class="artworkBadge artworkBadgeScene">PBR + glTF</span>
-                        <span class="artworkBadge artworkBadgeGraph">Render Graph</span>
-                        <span class="artworkBadge artworkBadgeWebgpu"><i></i> WebGPU</span>
-                        <span class="artworkBadge artworkBadgeWebgl"><i></i> WebGL 2</span>
-                    </div>
-                    <div class="artworkFooter">
-                        <span>Scene</span><i>→</i><span>Render Graph</span><i>→</i><span>RHI</span>
-                        <strong>WebGPU native · WebGL 2 portable</strong>
-                    </div>
-                </div>
-            </section>
-
-            <section class="proofBar sectionShell" aria-label="Hilo3D project highlights">
-                <div>
-                    <strong>One frontend</strong><span>one scene across WebGPU and WebGL 2</span>
-                </div>
-                <div>
-                    <strong>Validated frames</strong
-                    ><span>validate passes before GPU submission</span>
-                </div>
-                <div>
-                    <strong>Your pipeline</strong
-                    ><span>compose and customize without an engine fork</span>
-                </div>
-                <div>
-                    <strong>Modern rendering</strong
-                    ><span>PBR · glTF · HDR · Bloom · GPU Compute</span>
-                </div>
-            </section>
-
-            <section class="examples sectionShell" id="examples">
-                <div class="sectionIntro sectionIntroRow">
-                    <div>
-                        <p class="eyebrow"><span></span> Live engine studies</p>
-                        <h2>Light, materials and compute—in motion.</h2>
-                    </div>
-                    <a class="textLink" href="./examples/list.html">Browse 70+ examples →</a>
-                </div>
-
-                <div class="exampleGrid">
-                    <a
-                        class="exampleCard exampleCardFeatured exampleCardBloom"
-                        href="./examples/bloom.html?backend=webgpu"
+                    </picture>
+                    <canvas aria-hidden="true"></canvas>
+                    <span class="unavailable" hidden data-zh="实时渲染不可用，当前为静态预览"
+                        >Live rendering unavailable · Still preview</span
                     >
-                        <div class="exampleMedia">
-                            <img
-                                src="./assets/example-bloom.webp"
-                                alt="Garden of the Last Star HDR Bloom scene"
-                                width="1280"
-                                height="720"
-                                loading="lazy"
-                                decoding="async"
-                            />
-                        </div>
-                        <div class="exampleCopy">
-                            <span>WebGPU · Bloom · Compute</span>
-                            <h3>Garden of the Last Star</h3>
-                            <p>
-                                32,768 compute-driven fireflies feed a linear HDR scene before the
-                                engine shapes that energy into light.
-                            </p>
-                        </div>
-                        <b aria-hidden="true">↗</b>
-                    </a>
-
-                    <a
-                        class="exampleCard exampleCardGltf"
-                        href="./examples/gltf_material_extensions.html"
+                    <div
+                        class="simulation-controls"
+                        role="group"
+                        aria-label="Black hole simulation"
+                        data-zh="黑洞演示"
+                        hidden
                     >
-                        <div class="exampleMedia">
-                            <img
-                                src="./assets/example-gltf-materials.webp"
-                                alt="Layered glTF materials on a copper lamp"
-                                width="1280"
-                                height="720"
-                                loading="lazy"
-                                decoding="async"
-                            />
-                        </div>
-                        <div class="exampleCopy">
-                            <span>WebGPU · WebGL 2 · glTF</span>
-                            <h3>Real assets. Layered materials.</h3>
-                            <p>Clearcoat, transmission, volume and anisotropy on Khronos assets.</p>
-                        </div>
-                        <b aria-hidden="true">↗</b>
-                    </a>
-
-                    <a
-                        class="exampleCard exampleCardRaytracing"
-                        href="./examples/compute_raytracing.html?backend=webgpu"
-                    >
-                        <div class="exampleMedia">
-                            <img
-                                src="./assets/example-compute-raytracing.webp"
-                                alt="Progressive WebGPU compute path tracing scene"
-                                width="1280"
-                                height="720"
-                                loading="lazy"
-                                decoding="async"
-                            />
-                        </div>
-                        <div class="exampleCopy">
-                            <span>WebGPU · Compute · Path tracing</span>
-                            <h3>Progressive light transport</h3>
-                            <p>
-                                Denoised tracing, spectral caustics and HDR output in one GPU path.
-                            </p>
-                        </div>
-                        <b aria-hidden="true">↗</b>
-                    </a>
-                </div>
-            </section>
-
-            <section class="why sectionShell" id="why">
-                <div class="sectionIntro architectureIntro">
-                    <p class="eyebrow"><span></span> Rendering architecture</p>
-                    <h2>
-                        <span>One rendering path.</span>
-                        <span>Native on both backends.</span>
-                    </h2>
-                    <p>
-                        Scene processing, draw preparation, shadows, post-processing, and resource
-                        lifecycle stay in one shared frontend. Every frame is compiled through a
-                        validated Render Graph and executed through native WebGPU or WebGL 2
-                        backends.
-                    </p>
-                </div>
-
-                <div class="architectureDiagram">
-                    <div class="architectureDiagramHeader">
-                        <span><b></b>Production frame path</span>
-                        <small>One shared frontend · two native backends</small>
-                    </div>
-                    <div class="architecturePath">
-                        <div class="architectureNode">
-                            <small>Public scene</small>
-                            <strong>Stage</strong>
-                            <span>Nodes · Cameras · Lights</span>
-                        </div>
-                        <i class="architectureConnector" aria-hidden="true">→</i>
-                        <div class="architectureNode architectureNodeShared">
-                            <small>Shared frontend</small>
-                            <strong>Renderer</strong>
-                            <span>Collect · Cull · Sort · Instance</span>
-                        </div>
-                        <i class="architectureConnector" aria-hidden="true">→</i>
-                        <div class="architectureNode architectureNodePipeline">
-                            <small>Extension layer</small>
-                            <strong>Pipeline Host + SRP</strong>
-                            <span>Default path · Custom passes</span>
-                        </div>
-                        <i class="architectureConnector" aria-hidden="true">→</i>
-                        <div class="architectureNode architectureNodeGraph">
-                            <small>Frame compiler</small>
-                            <strong>Render Graph</strong>
-                            <span>Setup · Compile · Prepare · Execute</span>
-                        </div>
-                        <i class="architectureConnector" aria-hidden="true">→</i>
-                        <div class="architectureNode architectureNodeRhi">
-                            <small>Portable contract</small>
-                            <strong>RHI</strong>
-                            <span>Resources · Pipelines · Commands</span>
-                        </div>
-                        <i class="architectureConnector" aria-hidden="true">→</i>
-                        <div class="architectureNode architectureBackends">
-                            <small>Native backends</small>
-                            <div>
-                                <span><b></b>WebGPU</span>
-                                <span><b></b>WebGL 2</span>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="architectureServices">
-                        <small>Shared frame state &amp; lifecycle</small>
-                        <div>
-                            <span>Frame Arena</span>
-                            <span>Upload Batch</span>
-                            <span>Resource Registry</span>
-                            <span>Persistent Resources</span>
-                            <span>Submission Tracking</span>
-                            <span>Device Recovery</span>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="architecturePrinciples">
-                    <article>
-                        <span>01 · Shared frontend</span>
-                        <h3>One renderer owns the frame.</h3>
-                        <p>
-                            Scene collection, culling, sorting, instancing, shadows and
-                            post-processing stay backend-neutral.
-                        </p>
-                    </article>
-                    <article>
-                        <span>02 · Transactional graph</span>
-                        <h3>Validate, submit, then commit.</h3>
-                        <p>
-                            Invalid dependencies stop before GPU work. Frame-local state commits
-                            only after a valid submission and rolls back on failure.
-                        </p>
-                    </article>
-                    <article>
-                        <span>03 · Portable execution</span>
-                        <h3>Native APIs behind one contract.</h3>
-                        <p>
-                            Resources, pipelines, bindings, commands and recovery cross the RHI
-                            while native access stays inside backend boundaries.
-                        </p>
-                    </article>
-                </div>
-            </section>
-
-            <section class="production sectionShell" id="showcase">
-                <div class="sectionIntro sectionIntroSplit">
-                    <div>
-                        <p class="eyebrow"><span></span> Production showcase</p>
-                        <h2>Built for worlds people enter.</h2>
-                    </div>
-                    <p>
-                        Hilo3D has powered character worlds, social games, and interactive 3D
-                        products at real consumer scale.
-                    </p>
-                </div>
-
-                <div class="productionGrid">
-                    <article class="productionCard productionCardTaobao">
-                        <div class="productVisual">
-                            <video
-                                autoplay
-                                muted
-                                loop
-                                playsinline
-                                preload="metadata"
-                                poster="./assets/showcase-taobao-life.png"
-                                aria-label="淘宝人生 product showcase animation"
-                            >
-                                <source
-                                    src="./assets/showcase-taobao-life.mp4"
-                                    type="video/mp4"
-                                    media="(prefers-reduced-motion: no-preference)"
-                                />
-                            </video>
-                        </div>
-                        <div class="productInfo">
-                            <span class="productIndex">01</span>
-                            <span class="productType">Virtual identity</span>
-                            <h3>淘宝人生</h3>
-                            <p>Character creation and an immersive personal 3D world.</p>
-                        </div>
-                    </article>
-
-                    <article class="productionCard productionCardDuidui">
-                        <div class="productVisual">
-                            <video
-                                autoplay
-                                muted
-                                loop
-                                playsinline
-                                preload="metadata"
-                                poster="./assets/showcase-duidui.png"
-                                aria-label="堆堆乐 product showcase animation"
-                            >
-                                <source
-                                    src="./assets/showcase-duidui.mp4"
-                                    type="video/mp4"
-                                    media="(prefers-reduced-motion: no-preference)"
-                                />
-                            </video>
-                        </div>
-                        <div class="productInfo">
-                            <span class="productIndex">02</span>
-                            <span class="productType">Casual game</span>
-                            <h3>堆堆乐</h3>
-                            <p>A playful physics-driven stacking experience built for mobile.</p>
-                        </div>
-                    </article>
-
-                    <article class="productionCard productionCardPlanet">
-                        <div class="productVisual">
-                            <video
-                                autoplay
-                                muted
-                                loop
-                                playsinline
-                                preload="metadata"
-                                poster="./assets/showcase-tiantian-planet.png"
-                                aria-label="天天惠星球 product showcase animation"
-                            >
-                                <source
-                                    src="./assets/showcase-tiantian-planet.mp4"
-                                    type="video/mp4"
-                                    media="(prefers-reduced-motion: no-preference)"
-                                />
-                            </video>
-                        </div>
-                        <div class="productInfo">
-                            <span class="productIndex">03</span>
-                            <span class="productType">3D world</span>
-                            <h3>天天惠星球</h3>
-                            <p>A colorful isometric planet filled with interactive 3D spaces.</p>
-                        </div>
-                    </article>
-                </div>
-            </section>
-
-            <section class="quickStart sectionShell">
-                <div class="quickStartCopy">
-                    <p class="eyebrow"><span></span> Start building</p>
-                    <h2>From install to <br />first frame.</h2>
-                    <p>
-                        Create one asynchronous stage. Auto mode selects a compatible WebGPU adapter
-                        first and uses WebGL 2 when WebGPU is unavailable.
-                    </p>
-                    <div class="resourceLinks">
-                        <a href="./docs/">Documentation <span>→</span></a>
-                        <a href="./docs/modules/Hilo3d.html">API reference <span>→</span></a>
-                        <a href="./examples/list.html">Examples gallery <span>→</span></a>
-                        <a href="./docs/documents/README_ZH.html">中文文档 <span>→</span></a>
-                        <a href="./docs/documents/CHANGELOG.html"
-                            >Breaking changes <span>→</span></a
+                        <div
+                            class="spectra"
+                            role="radiogroup"
+                            aria-label="Shader spectrum"
+                            data-zh="着色器光谱"
                         >
+                            <span aria-hidden="true" data-zh="光谱">Spectrum</span>
+                            <label>
+                                <input
+                                    type="radio"
+                                    name="spectrum"
+                                    value="ion"
+                                    checked
+                                    autocomplete="off"
+                                />
+                                <span data-zh="离子">Ion</span>
+                            </label>
+                            <label>
+                                <input
+                                    type="radio"
+                                    name="spectrum"
+                                    value="solar"
+                                    autocomplete="off"
+                                />
+                                <span data-zh="日冕">Solar</span>
+                            </label>
+                            <label>
+                                <input
+                                    type="radio"
+                                    name="spectrum"
+                                    value="nova"
+                                    autocomplete="off"
+                                />
+                                <span data-zh="新星">Nova</span>
+                            </label>
+                        </div>
+                        <span class="render-label" hidden>
+                            <span class="when-running" data-zh="实时渲染">Live shader</span>
+                            <span class="when-paused" data-zh="已暂停">Paused</span>
+                            <span class="backend"></span>
+                        </span>
+                        <button class="round motion" type="button">
+                            <span class="when-paused">
+                                <svg aria-hidden="true"><use href="#play" /></svg>
+                                <span class="visually-hidden" data-zh="播放动画"
+                                    >Play animation</span
+                                >
+                            </span>
+                            <span class="when-running">
+                                <svg aria-hidden="true" viewBox="0 0 24 24" stroke-width="3">
+                                    <path d="M8 5v14m8-14v14" />
+                                </svg>
+                                <span class="visually-hidden" data-zh="暂停动画"
+                                    >Pause animation</span
+                                >
+                            </span>
+                        </button>
+                        <button class="round fullscreen" type="button" hidden>
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                                <path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6" />
+                            </svg>
+                            <span class="visually-hidden enter" data-zh="全屏查看">Fullscreen</span>
+                            <span class="visually-hidden exit" data-zh="退出全屏"
+                                >Exit fullscreen</span
+                            >
+                        </button>
                     </div>
                 </div>
-
-                <div class="codeWindow">
-                    <div class="codeHeader">
-                        <span><i></i><i></i><i></i></span>
-                        <span>main.ts</span>
-                        <span>Hilo3D 2.0</span>
-                    </div>
-                    <pre><code><span class="codePurple">import</span> * <span class="codePurple">as</span> Hilo3d <span class="codePurple">from</span> <span class="codeGreen">'hilo3d'</span>;
-
-<span class="codePurple">const</span> stage = <span class="codePurple">await</span> Hilo3d.Stage.create({
-    backend: <span class="codeGreen">'auto'</span>,
-    container,
-    camera
-});
-
-<span class="codePurple">new</span> Hilo3d.Mesh({
-    geometry: <span class="codePurple">new</span> Hilo3d.BoxGeometry(),
-    material: <span class="codePurple">new</span> Hilo3d.PBRMaterial()
-}).addTo(stage);</code></pre>
-                    <div class="codeFooter">
-                        <span><i></i> Ready</span>
-                        <span>webgpu → webgl2</span>
+                <div class="shell hero-layout">
+                    <div class="intro">
+                        <a class="release" href="./docs/documents/CHANGELOG.html">
+                            <span>v2.0 Alpha</span>
+                            <svg aria-hidden="true"><use href="#out" /></svg>
+                        </a>
+                        <h1 id="name">Hilo<span>3D</span></h1>
+                        <p>
+                            <span data-zh="面向 Web 的开源 2D 与 3D 图形引擎。"
+                                >An open-source 2D and 3D engine for the web.</span
+                            >
+                            <span data-zh="基于 TypeScript，支持 WebGPU 和 WebGL&nbsp;2。"
+                                >Build with TypeScript, WebGPU and WebGL&nbsp;2.</span
+                            >
+                        </p>
+                        <div class="actions">
+                            <a class="button primary" href="#start">
+                                <span data-zh="快速开始">Get started</span
+                                ><svg aria-hidden="true"><use href="#arrow" /></svg>
+                            </a>
+                            <a class="button" href="./examples/list.html">
+                                <svg aria-hidden="true"><use href="#grid" /></svg
+                                ><span data-zh="浏览示例">Explore examples</span>
+                            </a>
+                        </div>
                     </div>
                 </div>
             </section>
 
-            <section class="finalCta sectionShell">
-                <div>
-                    <p class="eyebrow"><span></span> Open source · MIT</p>
-                    <h2>Ship your next <br />realtime world.</h2>
-                </div>
-                <div class="finalActions">
-                    <a class="button buttonPrimary" href="./docs/">Read the docs →</a>
-                    <a
-                        class="button buttonSecondary"
-                        href="https://github.com/hiloteam/Hilo3d"
-                        target="_blank"
-                        rel="noreferrer"
-                    >
-                        View on GitHub
+            <section class="shell section" id="examples" aria-labelledby="examples-title">
+                <div class="section-heading">
+                    <h2 id="examples-title" data-zh="精选示例">Featured examples</h2>
+                    <a class="text-link" href="./examples/list.html">
+                        <span data-zh="全部示例">View all</span
+                        ><svg aria-hidden="true"><use href="#arrow" /></svg>
                     </a>
+                </div>
+                <div class="grid">
+                    <a class="example" href="./examples/gaussian_splatting.html?backend=webgpu">
+                        <div class="frame">
+                            <img
+                                src="./media/pelagia.webp"
+                                width="864"
+                                height="540"
+                                alt=""
+                                loading="lazy"
+                            />
+                            <span class="play"
+                                ><svg aria-hidden="true"><use href="#play" /></svg
+                            ></span>
+                        </div>
+                        <h3>
+                            <span data-zh="浮光水母">Pelagia</span>
+                        </h3>
+                        <p data-zh="3D 高斯泼溅 · 仅限 WebGPU">
+                            3D Gaussian splatting · WebGPU only
+                        </p>
+                    </a>
+                    <a class="example" href="./examples/particle_gpu_nebula.html?backend=webgpu">
+                        <div class="frame">
+                            <img
+                                src="./media/event-horizon.webp"
+                                width="960"
+                                height="738"
+                                alt=""
+                                loading="lazy"
+                            />
+                            <span class="play"
+                                ><svg aria-hidden="true"><use href="#play" /></svg
+                            ></span>
+                        </div>
+                        <h3>
+                            <span data-zh="事件视界">Event Horizon</span>
+                        </h3>
+                        <p data-zh="粒子星云 · 仅限 WebGPU">Particle nebula · WebGPU only</p>
+                    </a>
+                    <a class="example" href="./examples/pointLight.html">
+                        <div class="frame">
+                            <img
+                                src="./media/firefly-pond.webp"
+                                width="960"
+                                height="600"
+                                alt=""
+                                loading="lazy"
+                            />
+                            <span class="play"
+                                ><svg aria-hidden="true"><use href="#play" /></svg
+                            ></span>
+                        </div>
+                        <h3>
+                            <span data-zh="萤火莲池">Firefly Pond</span>
+                        </h3>
+                        <p data-zh="点光源与动态阴影">Point lights &amp; dynamic shadows</p>
+                    </a>
+                </div>
+            </section>
+
+            <section class="shell section" id="why" aria-labelledby="features-title">
+                <div class="feature-heading">
+                    <div>
+                        <p class="eyebrow" data-zh="引擎特性">Engine features</p>
+                        <h2 id="features-title" data-zh="一个场景，&#10;两种渲染后端">
+                            One scene, two backends
+                        </h2>
+                    </div>
+                    <div>
+                        <p
+                            data-zh="同一套场景、相机和材质可以在两种后端上运行。引擎默认优先选择兼容的 WebGPU，否则使用 WebGL&nbsp;2。计算着色器需要 WebGPU。"
+                        >
+                            Use the same scene, cameras and materials across browsers. Hilo3D picks
+                            a compatible WebGPU adapter when available and uses WebGL&nbsp;2
+                            otherwise. Compute shaders require WebGPU.
+                        </p>
+                        <a
+                            class="text-link"
+                            href="./docs/#architecture-at-a-glance"
+                            data-zh-href="./docs/documents/README_ZH.html#架构概览"
+                        >
+                            <span data-zh="了解渲染架构">Explore the architecture</span
+                            ><svg aria-hidden="true"><use href="#arrow" /></svg>
+                        </a>
+                    </div>
+                </div>
+                <div class="features">
+                    <div class="feature">
+                        <label>
+                            <input
+                                class="visually-hidden"
+                                type="radio"
+                                name="feature"
+                                value="pipeline"
+                                checked
+                            />
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                                <path d="m12 2 10 5-10 5L2 7Zm-10 10 10 5 10-5M2 17l10 5 10-5" />
+                            </svg>
+                            <span data-zh="可编程渲染管线">Scriptable rendering</span>
+                        </label>
+                        <div class="feature-body">
+                            <p
+                                data-zh="自定义渲染步骤，分别查看深度、轮廓和辉光。拖动分隔线，对比光谱造物的轮廓与最终合成。"
+                            >
+                                Build custom passes for depth, outlines and bloom. Drag the divider
+                                to compare the contour pass with the final composite in Chromatic.
+                            </p>
+                            <figure class="study">
+                                <img
+                                    src="./media/beauty.webp"
+                                    width="1280"
+                                    height="900"
+                                    loading="lazy"
+                                    alt="A polished metal knot suspended inside a ring of light"
+                                    data-zh="光环中悬浮的金属纽结"
+                                />
+                                <img
+                                    class="before"
+                                    src="./media/contours.webp"
+                                    width="1280"
+                                    height="900"
+                                    loading="lazy"
+                                    alt="Contours of the same sculpture"
+                                    data-zh="同一雕塑的轮廓"
+                                />
+                                <figcaption>
+                                    <span data-zh="轮廓">Contours</span
+                                    ><span data-zh="最终合成">Final</span>
+                                </figcaption>
+                                <input
+                                    type="range"
+                                    min="0"
+                                    max="100"
+                                    value="42"
+                                    aria-label="Compare contours and final render"
+                                    data-zh="对比轮廓与最终合成"
+                                    hidden
+                                />
+                                <span class="handle" aria-hidden="true"
+                                    ><svg viewBox="0 0 24 24">
+                                        <path d="m8 8-4 4 4 4m8-8 4 4-4 4" /></svg
+                                ></span>
+                            </figure>
+                            <a class="text-link" href="./examples/scriptable_pipeline.html"
+                                ><span data-zh="体验光谱造物">Open Chromatic</span
+                                ><svg aria-hidden="true"><use href="#out" /></svg
+                            ></a>
+                        </div>
+                    </div>
+                    <div class="feature">
+                        <label>
+                            <input
+                                class="visually-hidden"
+                                type="radio"
+                                name="feature"
+                                value="materials"
+                            />
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                                <circle cx="12" cy="12" r="9.5" />
+                                <path d="M3 15c0 4 18-2 18-6M13 3c-6 1-12 16-4 18" />
+                            </svg>
+                            <span data-zh="材质与光照">Materials and lighting</span>
+                        </label>
+                        <div class="feature-body">
+                            <p
+                                data-zh="在相同灯光下对比材质。观察天鹅绒边缘的光泽、半透明的蜡和背光下的花瓣。"
+                            >
+                                Compare the same objects under identical lighting. Look for the
+                                velvet sheen, the glow inside the wax and light passing through
+                                petals.
+                            </p>
+                            <figure class="study">
+                                <img
+                                    src="./media/matter.webp"
+                                    width="1280"
+                                    height="900"
+                                    loading="lazy"
+                                    alt="A velvet drape, a wax sculpture and a glowing flower"
+                                    data-zh="天鹅绒、蜡雕与透光的花朵"
+                                />
+                                <img
+                                    class="before"
+                                    src="./media/plain.webp"
+                                    width="1280"
+                                    height="900"
+                                    loading="lazy"
+                                    alt="The same objects with the material effects disabled"
+                                    data-zh="同一场景关闭材质效果"
+                                />
+                                <figcaption>
+                                    <span data-zh="关闭效果">Effects off</span
+                                    ><span data-zh="开启效果">Effects on</span>
+                                </figcaption>
+                                <input
+                                    type="range"
+                                    min="0"
+                                    max="100"
+                                    value="42"
+                                    aria-label="Compare material effects"
+                                    data-zh="对比材质效果"
+                                    hidden
+                                />
+                                <span class="handle" aria-hidden="true"
+                                    ><svg viewBox="0 0 24 24">
+                                        <path d="m8 8-4 4 4 4m8-8 4 4-4 4" /></svg
+                                ></span>
+                            </figure>
+                            <a class="text-link" href="./examples/mat1_soft_matter.html"
+                                ><span data-zh="进入光的触感展厅">Visit Soft Matter</span
+                                ><svg aria-hidden="true"><use href="#out" /></svg
+                            ></a>
+                        </div>
+                    </div>
+                    <div class="feature">
+                        <label>
+                            <input
+                                class="visually-hidden"
+                                type="radio"
+                                name="feature"
+                                value="composition"
+                            />
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                                <path d="m12 2 9 5v10l-9 5-9-5V7Zm0 10 9-5m-9 5L3 7m9 5v10" />
+                            </svg>
+                            <span data-zh="2D 与 3D 合成">2D and 3D composition</span>
+                        </label>
+                        <div class="feature-body">
+                            <p
+                                data-zh="用独立相机将精灵和文字叠加到 3D 场景上。也可以按脚底坐标排列精灵，让角色自然地绕到树木和房屋背后。"
+                            >
+                                Layer sprites and text over a 3D scene with a second camera. Sort
+                                sprites by their feet so characters can pass behind trees and
+                                houses.
+                            </p>
+                            <figure class="study">
+                                <img
+                                    src="./media/maple.webp"
+                                    width="1040"
+                                    height="620"
+                                    alt="A courier crossing a pixel art village"
+                                    data-zh="穿过像素村落的邮递员"
+                                    loading="lazy"
+                                />
+                            </figure>
+                            <a class="text-link" href="./examples/2d_sorting_town.html"
+                                ><span data-zh="漫游像素小镇">Explore Maple Afternoon</span
+                                ><svg aria-hidden="true"><use href="#out" /></svg
+                            ></a>
+                        </div>
+                    </div>
+                    <div class="feature">
+                        <label>
+                            <input
+                                class="visually-hidden"
+                                type="radio"
+                                name="feature"
+                                value="addons"
+                            />
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                                <path d="M3 10v4m4-8v12m5-16v20m5-16v12m4-8v4" />
+                            </svg>
+                            <span data-zh="按需安装的扩展包">Optional add-ons</span>
+                        </label>
+                        <div class="feature-body">
+                            <p
+                                data-zh="按需添加粒子、物理、音频、Live2D、流式资产或高斯泼溅扩展。弹奏一段钢琴，体验空间声源与混响。"
+                            >
+                                Add particles, physics, audio, Live2D, asset streaming or Gaussian
+                                splatting as needed. Play Nocturne to hear spatial audio and reverb.
+                            </p>
+                            <figure class="study">
+                                <img
+                                    src="./media/nocturne.webp"
+                                    width="824"
+                                    height="544"
+                                    alt="An illuminated piano with glowing blue notes"
+                                    data-zh="钢琴和蓝色发光音符"
+                                    loading="lazy"
+                                />
+                            </figure>
+                            <a class="text-link" href="./examples/audio_piano.html"
+                                ><span data-zh="弹奏魔法钢琴">Play Nocturne</span
+                                ><svg aria-hidden="true"><use href="#out" /></svg
+                            ></a>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="studio" aria-labelledby="studio-title">
+                <div class="shell section split">
+                    <div class="copy">
+                        <p class="eyebrow" data-zh="浏览器场景编辑器">Web editor</p>
+                        <h2 id="studio-title">Hilo Studio</h2>
+                        <p
+                            data-zh="导入 GLB 模型，布置灯光和相机，直接在浏览器中预览。项目保存在本地，可连同播放器导出为静态网站。"
+                        >
+                            Import a GLB, position the lights and frame the shot in your browser.
+                            Preview locally, then export your project as a static website with its
+                            own player.
+                        </p>
+                        <a class="button primary" href="./editor/"
+                            ><span data-zh="打开编辑器">Open Editor</span
+                            ><svg aria-hidden="true"><use href="#out" /></svg
+                        ></a>
+                    </div>
+                    <figure>
+                        <a
+                            href="./editor/"
+                            aria-label="Launch Hilo Studio"
+                            data-zh="进入 Hilo Studio"
+                            ><img
+                                src="./media/studio.webp"
+                                width="1280"
+                                height="796"
+                                loading="lazy"
+                                alt="Hilo Studio"
+                        /></a>
+                        <figcaption>
+                            Barn Lamp · Eric Chadwick / Wayfair, LLC ·
+                            <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>
+                        </figcaption>
+                    </figure>
+                </div>
+            </section>
+
+            <section class="shell section" id="showcase" aria-labelledby="showcase-title">
+                <div class="section-heading">
+                    <h2 id="showcase-title" data-zh="用 Hilo3D 构建">Made with Hilo3D</h2>
+                </div>
+                <div class="grid">
+                    <a class="product" href="./assets/showcase-taobao-life.mp4">
+                        <img
+                            src="./media/taobao-life.webp"
+                            width="360"
+                            height="735"
+                            alt=""
+                            loading="lazy"
+                        />
+                        <div>
+                            <h3 data-zh="淘宝人生">Taobao Life</h3>
+                            <p data-zh="虚拟形象与装扮">Avatar customization</p>
+                            <span class="text-link"
+                                ><svg aria-hidden="true"><use href="#play" /></svg
+                                ><span data-zh="观看视频">Watch clip</span></span
+                            >
+                        </div>
+                    </a>
+                    <a class="product" href="./assets/showcase-duidui.mp4">
+                        <img
+                            src="./media/duidui.webp"
+                            width="360"
+                            height="740"
+                            alt=""
+                            loading="lazy"
+                        />
+                        <div>
+                            <h3 data-zh="堆堆乐">Duiduile</h3>
+                            <p data-zh="物理堆叠小游戏">Stacking game</p>
+                            <span class="text-link"
+                                ><svg aria-hidden="true"><use href="#play" /></svg
+                                ><span data-zh="观看视频">Watch clip</span></span
+                            >
+                        </div>
+                    </a>
+                    <a class="product" href="./assets/showcase-tiantian-planet.mp4">
+                        <img
+                            src="./media/tiantian-planet.webp"
+                            width="360"
+                            height="771"
+                            alt=""
+                            loading="lazy"
+                        />
+                        <div>
+                            <h3 data-zh="天天惠星球">Tiantian Planet</h3>
+                            <p data-zh="等距视角互动世界">Isometric world</p>
+                            <span class="text-link"
+                                ><svg aria-hidden="true"><use href="#play" /></svg
+                                ><span data-zh="观看视频">Watch clip</span></span
+                            >
+                        </div>
+                    </a>
+                </div>
+            </section>
+
+            <section id="start" class="section launch" aria-labelledby="start-title">
+                <div class="copy">
+                    <p class="eyebrow" data-zh="快速开始">Get started</p>
+                    <h2 id="start-title" data-zh="创建第一个场景">Create your first scene</h2>
+                    <p
+                        data-zh="在 TypeScript 项目里安装 2.0 预发布版，按照指南添加相机、灯光和一个红色立方体。"
+                    >
+                        Install the 2.0 alpha in a TypeScript project, then follow the guide to add
+                        a camera, a light and a red cube.
+                    </p>
+                </div>
+                <div class="installer">
+                    <div class="command">
+                        <code>npm install --save-exact hilo3d@next</code>
+                        <button
+                            class="copy-command"
+                            aria-label="Copy install command"
+                            data-zh="复制安装命令"
+                            hidden
+                        >
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                                <rect x="8" y="8" width="13" height="13" rx="2" />
+                                <path
+                                    d="M15 5V4a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h1"
+                                />
+                            </svg>
+                        </button>
+                    </div>
+                    <p role="status">
+                        <span data-zh="写入确切版本号，便于后续匹配扩展包。"
+                            >Pins the resolved version so you can match add-ons.</span
+                        >
+                        <span hidden data-zh="已复制安装命令。">Install command copied.</span>
+                        <span hidden data-zh="已选中命令，请手动复制。"
+                            >Command selected. Copy it from the selection.</span
+                        >
+                    </p>
+                </div>
+                <div class="actions">
+                    <a
+                        class="button primary"
+                        href="./docs/#install"
+                        data-zh-href="./docs/documents/README_ZH.html#安装"
+                    >
+                        <span data-zh="阅读指南">Read the guide</span
+                        ><svg aria-hidden="true"><use href="#arrow" /></svg>
+                    </a>
+                    <a class="text-link" href="./examples/quickStart.html"
+                        ><span data-zh="运行示例">Run example</span
+                        ><svg aria-hidden="true"><use href="#out" /></svg
+                    ></a>
                 </div>
             </section>
         </main>
 
-        <footer class="siteFooter sectionShell">
-            <a class="brand" href="./" aria-label="Hilo3D home">
-                <span class="brandSymbol" aria-hidden="true">
-                    <img src="./assets/hilo3d-logo.png" alt="" width="2400" height="640" />
-                </span>
-                <span class="brandName">Hilo3D</span>
-            </a>
-            <p>Modern Web graphics, from scene to GPU.</p>
-            <nav aria-label="Footer navigation">
-                <a href="./docs/">Docs</a>
-                <a href="./llms.txt">AI docs</a>
-                <a href="./docs/modules/Hilo3d.html">API</a>
-                <a href="./examples/list.html">Examples</a>
-                <a href="./editor/">Editor</a>
-                <a href="https://github.com/hiloteam/Hilo3d">GitHub</a>
-            </nav>
+        <footer class="footer">
+            <div class="shell">
+                <a class="brand" href="#home">Hilo3D</a>
+                <nav aria-label="Resources" data-zh="开发资源">
+                    <a
+                        href="./docs/"
+                        data-zh-href="./docs/documents/README_ZH.html"
+                        data-zh="开发文档"
+                        >Docs</a
+                    >
+                    <a href="./docs/modules/Hilo3d.html" data-zh="API 参考">API reference</a>
+                    <a href="./examples/list.html" data-zh="示例">Examples</a>
+                    <a href="./editor/" data-zh="编辑器">Editor</a>
+                    <a href="./llms.txt" data-zh="AI 文档">AI docs</a>
+                    <a href="https://github.com/hiloteam/Hilo3d">GitHub</a>
+                    <a
+                        href="https://github.com/hiloteam/Hilo3d/blob/dev/LICENSE"
+                        data-zh="MIT 许可证"
+                        >MIT license</a
+                    >
+                </nav>
+                <a href="#home" class="round top-link" aria-label="Back to top" data-zh="回到顶部"
+                    ><svg aria-hidden="true"><use href="#arrow" /></svg
+                ></a>
+            </div>
         </footer>
+
+        <dialog class="viewer" aria-labelledby="viewer-title">
+            <div>
+                <h2 id="viewer-title"></h2>
+                <form method="dialog">
+                    <button class="round" aria-label="Close" data-zh="关闭">
+                        <svg aria-hidden="true"><use href="#close" /></svg>
+                    </button>
+                </form>
+            </div>
+            <video playsinline controls autoplay muted loop hidden></video>
+            <a class="video-fallback" download hidden data-zh="视频无法播放，下载 MP4 文件"
+                >Video unavailable. Download the MP4.</a
+            >
+        </dialog>
     </body>
 </html>

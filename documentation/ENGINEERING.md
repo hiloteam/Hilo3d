@@ -85,6 +85,7 @@ job 的同一发布产物。此检查进入 `test:editor`、`validate` 与 `vali
 - `tsconfig.test.json`：Vitest 浏览器测试；
 - `tsconfig.examples.json`：全部示例应用；
 - `tsconfig.node.json`：Vite、Vitest、ESLint、Playwright 和工程脚本；
+- `website/tsconfig.json`：官网首页的浏览器交互；
 - `editor/tsconfig.json`：独立场景编辑器，共享严格配置及引擎声明边界。
 
 生产源码不会被测试全局类型或 Node 类型污染。lint 同时使用 TypeScript 类型信息检查
@@ -242,6 +243,33 @@ group 在 texture allocation 时准备，因此 command execute 只编码 mipmap
 `dev` 分支更新后重新构建并通过 GitHub
 Actions 部署。站点构建完成后还会扫描生成的 HTML/CSS/glTF/Markdown/llms.txt，拒绝缺失的内部资源和依赖站点根路径的内部链接，确保自定义域名与 GitHub
 Pages 子路径部署使用同一份产物。
+
+### 官网首页
+
+`website/index.html` 保留可直接阅读的英文内容和站内相对链接。中文文案与目标地址分别维护在 `data-zh`
+和 `data-zh-href` 中。首页默认使用英文，不跟随浏览器语言。`main.ts`
+记住用户手动选择的语言，管理导航与安装命令复制。 `gallery.ts`
+仅在点击案例时加载对应视频。精选示例链接到 `examples/shared/catalog.ts`
+已收录的场景，并沿用其后端限制。
+
+`scripts/build-site.ts` 用独立的 Vite 入口编译首页。首页样式、脚本、字体和 `website/media/`
+中的预览图输出到 `site/home/`，与编辑器和示例运行时分离。`website/assets/`
+中的 README 图片与案例视频保留稳定路径。不要直接编辑 `site/`。
+
+首屏吸积盘使用 `website/shader/scene.ts` 中的 Hilo3D Stage 和一个全屏三角形。 `accretion.frag`
+在同一个 GLSL ES 3.00 片元着色器中计算光盘、光环和星空。首页默认显式选用 WebGL
+2，避免为这段光栅效果下载 Naga。加 `?backend=webgpu`
+可验证同一着色器的 WebGPU 管线。首屏不可见或系统要求减少动态效果时不主动加载场景。桌面和窄屏的静态预览应取自该着色器的初始帧。开发时用
+`npm run dev` 打开 `/website/` 调整画面。
+
+默认光谱为 Ion。Solar、Nova 和 Ion 共用一个 Stage 和同一个材质，通过 std140 参数调整吸积盘和星云的颜色。暂停时切换光谱只重绘当前帧。更新光谱时同步检查首页配色、静态预览与分享图。特性区的对比图分别来自
+`scriptable_pipeline.html` 的轮廓与合成输出、 `mat1_soft_matter.html` 的材质开关。使用 `?test=1` 和
+`test/ui/stable-capture.ts` 在相同机位和分辨率下成对采集，网页用原生范围控件和 CSS 裁切显示差异。
+
+运行 `npm run site:build` 后用 `npm run site:preview` 本地预览完整站点。`npm run test:site`
+通过 Chromium 在根路径和 `/Hilo3d/`
+下检查同一份构建产物，覆盖中英文导航、窄屏布局、安装命令、视频按需加载和首屏离屏停绘。双后端像素和动画检查位于
+`test/surface-render/HomepageShader.test.ts`。
 
 ## 测试体系
 
