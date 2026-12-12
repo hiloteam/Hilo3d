@@ -543,14 +543,17 @@ contract 审核；浏览器筛选测试从该目录推导总数并逐个验证�
 runner 的耗时产物：dev 的 run 34704509285 中，原 catalog
 87 个用例累计 1424.9 秒，其中 72 个通用页面用例占 1146.5 秒；PR #125 的 run
 35451054903 在新增画廊用例后超过 1500 秒整组期限。两个分组继续各使用一个 GPU
-worker、独立 blob 文件和原有逐例/整组超时；清单检查保证每个用例恰好运行一次。画廊筛选/URL 状态测试使用轻量 iframe 文档，避免仅验证后端选择菜单时在 hosted
-WebGL2 通道启动真实 WebGPU
-presentation；原有双后端画廊集成和全部页面的原生绘制、像素、GPU 健康检查保留。
+worker、独立 blob 文件和原有逐例/整组超时；清单检查保证每个用例恰好运行一次。
+
+画廊的筛选、历史、预览和地址检查只为指定的 iframe 导航提供轻量文档，保留真实的画廊脚本、缩略图请求和解码。双后端集成测试等待选中的 Geometry
+Primitives 子页面完成导航，再检查实际 Stage 的后端。独立的 `catalog-scenes`
+组使用原始画廊和场景页面，继续验证原生绘制、像素和 GPU 健康。
 
 使用 `createExampleContext()` 的示例在显式 `?test=1` 时提供共享截图控制，正常页面不暴露该控制。
 `test/ui/stable-capture.ts` 先确认真实 native draw，再暂停 ticker、等待 renderer
 submission 完成、采集 compositor 像素，并在 `finally`
-中恢复 ticker；queue 或截图失败也恢复。Physics、CSM、Chromatic 与 NOCTURNE 钢琴共用此路径。钢琴的通用首帧门禁使用
+中恢复 ticker；queue 或截图失败也恢复。动画混合测试在稳定截图后操作动作与滑杆，验证绘制继续推进，并检查页面恢复和销毁。Quick
+Start、点光源和阴影示例按原分辨率截图，隐藏控制面板和统计文字后检查场景像素及后续绘制。Physics、CSM、Chromatic 与 NOCTURNE 钢琴共用此路径。钢琴的通用首帧门禁使用
 `?test=1&quality=production`
 保留正常渲染分辨率，在真实提交后稳定截图并检查 ticker 恢复后继续绘制；交互专项另验音频、特效像素与页面生命周期。钢琴的粒子年龄和指数衰减使用真实 elapsed
 time，慢帧不会延长松键后的光效；仅补发粒子的时间窗口限制为 100ms，避免停顿后集中补发。消散回归在松键后实际暂停渲染 3.3 秒，再检查恢复后的提交和像素，不替换时间或随机数。测试模式还通过
