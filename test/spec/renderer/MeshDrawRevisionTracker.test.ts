@@ -33,6 +33,7 @@ function capture(
         shaderToken: number;
         resourceBindings: number;
         target: RHIMeshDrawTargetDescriptor;
+        depthMode: 'standard' | 'reversed';
         deviceGeneration: number;
         vertexLayoutIdentity: object;
     }> = {}
@@ -45,6 +46,7 @@ function capture(
             ? {}
             : { vertexLayoutIdentity: overrides.vertexLayoutIdentity }),
         target: overrides.target ?? target,
+        depthMode: overrides.depthMode ?? 'standard',
         deviceGeneration: overrides.deviceGeneration ?? 1
     });
 }
@@ -122,6 +124,17 @@ describe('MeshDrawRevisionTracker', () => {
         const shaderRevision = capture(tracker, mesh, { shaderToken: 11 });
         expect(shaderRevision.materialVariant).not.toBe(materialRevision.materialVariant);
         expect(shaderRevision.renderState).toBe(materialRevision.renderState);
+    });
+
+    it('refreshes a prepared draw when only the camera depth convention changes', () => {
+        const tracker = new MeshDrawRevisionTracker();
+        const { mesh } = createMesh();
+        const standard = capture(tracker, mesh);
+        const reversed = capture(tracker, mesh, { depthMode: 'reversed' });
+        expect(reversed.target).not.toBe(standard.target);
+        expect(reversed.geometry).toBe(standard.geometry);
+        expect(capture(tracker, mesh, { depthMode: 'reversed' })).toBe(reversed);
+        expect(capture(tracker, mesh).target).not.toBe(reversed.target);
     });
 
     it('tracks binding, target, and device revisions independently', () => {

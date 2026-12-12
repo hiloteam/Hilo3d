@@ -11,6 +11,7 @@
       "hilo3d": ["./src/Hilo3d.ts"],
       "@hilo/addon-live2d": ["./addon-live2d/src/index.ts"],
       "@hilo/addon-assets": ["./addon-assets/src/index.ts"],
+      "@hilo/addon-gaussian-splatting": ["./addon-gaussian-splatting/src/index.ts"],
       "@hilo/addon-audio": ["./addon-audio/src/index.ts"]
     }
   },
@@ -67,6 +68,9 @@
     },
     {
       "path": "./addon-audio/tsconfig.json"
+    },
+    {
+      "path": "./addon-gaussian-splatting/tsconfig.json"
     }
   ]
 }

@@ -31,6 +31,7 @@ try {
     const physicsArchivePath = pack(resolve(projectRoot, 'addon-physics'));
     const live2DArchivePath = pack(resolve(projectRoot, 'addon-live2d'));
     const audioArchivePath = pack(resolve(projectRoot, 'addon-audio'));
+    const splatArchivePath = pack(resolve(projectRoot, 'addon-gaussian-splatting'));
     const assetsArchivePath = pack(resolve(projectRoot, 'addon-assets'));
 
     await writeFile(
@@ -53,6 +54,7 @@ try {
             live2DArchivePath,
             assetsArchivePath,
             audioArchivePath,
+            splatArchivePath,
             resolve(projectRoot, 'node_modules/gl-matrix'),
             resolve(projectRoot, 'node_modules/web-naga'),
             resolve(projectRoot, 'node_modules/@dimforge/rapier2d-compat'),
@@ -104,6 +106,8 @@ try {
         [
             "import { Renderer, Vector3, version, MeshletGeometry, createMeshletFallbackGeometry, decodeMeshletGeometryPage } from 'hilo3d';",
             "if ([MeshletGeometry, createMeshletFallbackGeometry, decodeMeshletGeometryPage].some(value => typeof value !== 'function')) throw new Error('Meshlet core ESM exports are missing');",
+            "import { GaussianSplat, parseGaussianSplat, loadGaussianSplat } from '@hilo/addon-gaussian-splatting';",
+            "if ([GaussianSplat, parseGaussianSplat, loadGaussianSplat].some(value => typeof value !== 'function')) throw new Error('Gaussian splatting addon ESM entry is missing');",
             "import { AudioEngine, AudioClip } from '@hilo/addon-audio';",
             "if (typeof AudioEngine !== 'function' || typeof AudioClip !== 'function') throw new Error('Audio addon ESM entry is missing');",
             "import { AssetManager, WorkerTextureDecoder, GeometryPageManager } from '@hilo/addon-assets';",
@@ -121,7 +125,7 @@ try {
             "if (typeof createPhysicsStageSystem !== 'function') throw new Error('Physics System factory is not exported.');",
             "if (typeof createRapier2DPhysicsSystem !== 'function') throw new Error('Rapier 2D System factory is not exported.');",
             "if (typeof createRapier3DPhysicsSystem !== 'function') throw new Error('Rapier 3D System factory is not exported.');",
-            "for (const mapPath of ['node_modules/@hilo/addon-audio/dist/index.js.map', 'node_modules/@hilo/addon-particle/dist/index.js.map', 'node_modules/@hilo/addon-physics/dist/index.js.map', 'node_modules/@hilo/addon-live2d/dist/index.js.map']) {",
+            "for (const mapPath of ['node_modules/@hilo/addon-gaussian-splatting/dist/index.js.map', 'node_modules/@hilo/addon-audio/dist/index.js.map', 'node_modules/@hilo/addon-particle/dist/index.js.map', 'node_modules/@hilo/addon-physics/dist/index.js.map', 'node_modules/@hilo/addon-live2d/dist/index.js.map']) {",
             "  const map = JSON.parse(readFileSync(mapPath, 'utf8'));",
             '  if (!Array.isArray(map.sourcesContent) || map.sourcesContent.length !== map.sources.length) throw new Error(`Missing inline sources for ${mapPath}`);',
             '}',

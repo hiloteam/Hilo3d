@@ -35,6 +35,9 @@
       "path": "./addon-audio/tsconfig.json"
     },
     {
+      "path": "./addon-gaussian-splatting/tsconfig.json"
+    },
+    {
       "path": "./editor/tsconfig.json"
     },
     {

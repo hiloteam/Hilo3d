@@ -25,6 +25,7 @@ Preferred stack:
 - `@hilo/addon-physics` plus the dimension-specific Rapier peer when rigid-body physics is required
 - `@hilo/addon-audio` for game sound, `@hilo/addon-assets` for KTX2 texture residency, and
   `@hilo/addon-live2d` for Cubism models when the installed release includes them
+- `@hilo/addon-gaussian-splatting` for WebGPU captures only when the matching build includes it
 - `backend: 'auto'` unless the task explicitly targets WebGPU or WebGL2
 
 For greenfield projects, resolve `hilo3d@next`, require it to be `2.0.0` or a `2.0.0-*` prerelease,
@@ -186,7 +187,7 @@ Load only what the task requires:
 - [Particle effects](references/particle-effects.md): portable definitions, runtime selection,
   lifecycle, and authoring boundaries
 - [Optional runtime addons](references/runtime-addons.md): audio unlock/time units, KTX2 workers and
-  residency, Live2D local runtime, exact versions and lifecycle
+  residency, Live2D local runtime, WebGPU Gaussian captures, exact versions and lifecycle
 - [Rendering and performance](references/rendering-performance.md): backend policy, draw calls,
   shaders, render targets, diagnostics, and WebGPU compute
 

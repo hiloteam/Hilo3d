@@ -1,3 +1,4 @@
+import type { CameraDepthMode } from '../../camera/Camera';
 import type Mesh from '../../core/Mesh';
 import type Geometry from '../../geometry/Geometry';
 import type GeometryData from '../../geometry/GeometryData';
@@ -39,6 +40,7 @@ interface MeshRevisionRecord {
     resourceBindings: number;
     colorFormats: readonly (RHITextureFormat | null)[];
     depthStencilFormat: RHITextureFormat | null;
+    depthMode: CameraDepthMode;
     sampleCount: number;
     deviceGeneration: number;
     revision: PreparedDrawRevision;
@@ -59,6 +61,8 @@ export interface MeshDrawRevisionInputs {
     /** Exact multi-stream layout plan identity. Defaults to the legacy position source. */
     readonly vertexLayoutIdentity?: object;
     readonly target: RHIMeshDrawTargetDescriptor;
+    /** Changes the depth comparison even when attachment formats are identical. */
+    readonly depthMode: CameraDepthMode;
     readonly deviceGeneration: number;
 }
 
@@ -221,6 +225,7 @@ export class MeshDrawRevisionTracker {
                 resourceBindings: inputs.resourceBindings,
                 colorFormats: Object.freeze([...colorFormats]),
                 depthStencilFormat,
+                depthMode: inputs.depthMode,
                 sampleCount: inputs.target.sampleCount,
                 deviceGeneration: inputs.deviceGeneration,
                 revision: {
@@ -272,10 +277,12 @@ export class MeshDrawRevisionTracker {
         if (
             targetColorFormatsChanged(record, colorFormats) ||
             record.depthStencilFormat !== depthStencilFormat ||
+            record.depthMode !== inputs.depthMode ||
             record.sampleCount !== inputs.target.sampleCount
         ) {
             record.colorFormats = Object.freeze([...colorFormats]);
             record.depthStencilFormat = depthStencilFormat;
+            record.depthMode = inputs.depthMode;
             record.sampleCount = inputs.target.sampleCount;
             targetRevision = this.allocateRevision();
             changed = true;
