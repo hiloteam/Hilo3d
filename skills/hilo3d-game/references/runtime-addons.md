@@ -6,15 +6,23 @@ the prepared alpha.9 release; verify publication before using them in a registry
 ## Installation and ownership
 
 Resolve and pin the concrete core version, then install only the needed addon at that exact version
-with `--save-exact`. All five addons use an exact `hilo3d` peer; never combine independently
-resolved `next` tags. Check the requested package/version in the registry before installation. Use
-installed public declarations and matching release documentation; do not copy repository
-implementations. The starter intentionally installs only the core, so add these packages when the
-game requires them.
+with `--save-exact`. Each addon requires an exact `hilo3d` peer. Resolve core and addon versions
+together. Check the requested package/version in the registry before installation. Use installed
+public declarations and matching release documentation; do not copy repository implementations. The
+starter intentionally installs only the core, so add these packages when the game requires them.
 
 Prefer Stage systems for audio and assets when the Stage owns their lifetime. Standalone runtimes
 require explicit updates and destruction. Stop the ticker before destroying Stage and owned media;
 retain resources across persisted `pagehide` and resume on persisted `pageshow`.
+
+## WebGPU Gaussian captures
+
+The Gaussian splatting addon is unreleased source. Check availability in the exact build first.
+Import `loadGaussianSplat` and `GaussianSplat` from `@hilo/addon-gaussian-splatting`. Use an
+explicit WebGPU Stage, bound input size and point count, and abort outstanding loads on teardown.
+Add one node per capture. Visible captures share a GPU depth sort. Use separate geometry for
+gameplay collision. See the Gaussian splatting contract through `llms.txt` for file formats and
+memory costs.
 
 ## Audio
 

@@ -95,3 +95,4 @@ jobs:
           publish_package addon-live2d
           publish_package addon-assets
           publish_package addon-audio
+          publish_package addon-gaussian-splatting

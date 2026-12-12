@@ -252,6 +252,14 @@ const EXAMPLE_DEFINITIONS: Readonly<Record<string, ExampleDefinition>> = {
         category: 'compute',
         backend: 'webgpu'
     },
+    'gaussian_splatting.html': {
+        title: 'Pelagia / 浮光水母 — 3D Gaussian Splatting',
+        description:
+            'Explore a luminous jellyfish in motion, reveal its Gaussian splats, switch to a scanned seashell or open local PLY, SPLAT and SPZ files.',
+        featured: true,
+        category: 'compute',
+        backend: 'webgpu'
+    },
     'compute_gpu_driven.html': {
         title: 'WebGPU Compute & GPU-Driven Rendering',
         description:

@@ -14,6 +14,8 @@ export default defineConfig(
         'addon-assets/dist/**',
         'addon-audio/dist/**',
         'addon-audio/.cache/**',
+        'addon-gaussian-splatting/dist/**',
+        'addon-gaussian-splatting/.cache/**',
         'addon-assets/.cache/**',
         'addon-live2d/dist/**',
         'addon-physics/dist/**',
