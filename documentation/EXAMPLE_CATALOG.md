@@ -1,16 +1,16 @@
 # 示例目录整理
 
-核对日期：2026-12-02。范围：100 个 HTML 入口，其中 98 个场景示例、两个画廊入口。
+核对日期：2026-12-12。页面和后端数量见[目录合同](../test/ui/example-paths.contract.ts)。
 
 ## 整理结果
 
 - 目录改为逐项审阅的元数据，删除文件名正则分类、自动拼标题和通用套话。新增页面仍由递归 HTML 扫描发现，缺少说明会直接报错。
 - 精选由原 46 项整理为 24 项，加入 Atelier 昼夜 DDGI 室内场景、NOCTURNE 交互钢琴、雨后茶寮和 Soft
-  Matter 材质展厅、STRATA 风蚀石庭和潮汐邮港后现为 30 项；其余示例继续通过全部目录、主题筛选或搜索访问。诊断与验收场景集中到 Diagnostics
+  Matter 材质展厅、STRATA 风蚀石庭、潮汐邮港和浮光水母后现为 31 项；其余示例继续通过全部目录、主题筛选或搜索访问。诊断与验收场景集中到 Diagnostics
   & internals。
 - 将计算渲染、后处理与离屏渲染分开；纠正深度纹理、法线贴图、相机辅助线、GTAO 验收等错分项。
 - 删除四个没有独立 API 教学价值的页面：Canvas 动画并入 Canvas 仪表盘，独立 UBO 页面并入自定义 Shader，最小 PBR 加载并入 glTF
-  Loader，后端名称显示由共享 Stats 承担。当前保留 98 个场景；按实际能力和回归覆盖评估增删，不为旧 URL 保留重复页面。
+  Loader，后端名称显示由共享 Stats 承担。按实际能力和回归覆盖评估增删，不为旧 URL 保留重复页面。
 - 删除未被入口、脚本或测试引用的 `NormalTangentHelper.ts` 和
   `postalUi.ts`；保留仍被场景引用的模型、纹理及来源说明。
 - 去掉旧页面禁止用户缩放的 viewport 参数，明确基础页面标题。动态缓冲示例改由场景更新推进，删除独立的定时器。
@@ -40,6 +40,9 @@ passes，作为 WebGPU-only 精选；格式和功能边界见[meshlet 几何合�
 [Tidepost Harbor / 潮汐邮港](../examples/tidepost_harbor.html)
 将港口分成西码头、灯塔与东船坞。远处使用常驻的完整代理模型，靠近时按屏幕误差加载对应分区的精细模型。可以用相机预设或自由绕行检查细节切换，在 Cell
 residency 面板查看分区状态与已加载的细节字节数。该示例使用 WebGL2 和 WebGPU 共享的 Forward 路径。
+
+[Pelagia / 浮光水母](../examples/gaussian_splatting.html)
+是 WebGPU 高斯泼溅互动展品。点云组成水母的伞盖、口腕和触须，可切换三种配色和点云视图。贝壳扫描和本地 PLY、SPLAT、SPZ 保留中性显示，详见[高斯泼溅合同](./GAUSSIAN_SPLATTING.md)。
 
 ## 相似示例的保留理由
 
@@ -164,6 +167,7 @@ residency 面板查看分区状态与已加载的细节字节数。该示例使�
 | [compute_eclipse_shrine](../examples/compute_eclipse_shrine.html)                                   | 保留 | compute         | Orbit a cinematic eclipse built from 65,536 compute-simulated bodies, three indirect spectral layers, PBR relics, HDR bloom, and interactive gravity.                                                           |
 | [compute_raytracing](../examples/compute_raytracing.html)                                           | 保留 | compute         | Progressively path trace a refractive Hilo3D crystal wordmark, glass sphere, champagne-metal cube, soft shadows, and cinematic HDR bloom.                                                                       |
 | [compute_particles](../examples/compute_particles.html)                                             | 精选 | compute         | Drive 65,536 GPU bodies through aurora, stars, cyber dunes, meteor-wake force fields, boundary collisions, and indirect glow rendering.                                                                         |
+| [gaussian_splatting](../examples/gaussian_splatting.html)                                           | 精选 | compute         | Explore a luminous jellyfish in motion, reveal its Gaussian splats, switch to a scanned seashell or open local PLY, SPLAT and SPZ files.                                                                        |
 | [compute_gpu_driven](../examples/compute_gpu_driven.html)                                           | 保留 | compute         | See Forward+, Gaussian splats, and a curl-noise Hilo3D GPU particle wordmark stay on the public Render Graph.                                                                                                   |
 | [cameraHelper](../examples/cameraHelper.html)                                                       | 保留 | interaction     | Inspect a second camera and its frustum with the public CameraHelper.                                                                                                                                           |
 | [mesh_picker](../examples/mesh_picker.html)                                                         | 精选 | interaction     | Pick visible parts of a glTF model through the GPU-backed MeshPicker.                                                                                                                                           |

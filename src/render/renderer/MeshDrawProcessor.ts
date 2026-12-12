@@ -911,6 +911,7 @@ export class MeshDrawProcessor {
             resourceBindings: bindingSet.token,
             vertexLayoutIdentity: vertexPlan,
             target,
+            depthMode: context.camera.depthMode,
             deviceGeneration: this.registry.generation
         });
         this.#pendingMesh = mesh;
@@ -1142,6 +1143,7 @@ export class MeshDrawProcessor {
             materialPass,
             vertexLayoutIdentity: vertexPlan,
             target,
+            depthMode: context.camera.depthMode,
             deviceGeneration: this.registry.generation
         });
         this.#pendingMesh = mesh;
@@ -1315,6 +1317,7 @@ export class MeshDrawProcessor {
             resourceBindings: bindingSet.token,
             vertexLayoutIdentity: vertexPlan,
             target,
+            depthMode: context.camera.depthMode,
             deviceGeneration: this.registry.generation
         });
         this.#pendingMesh = mesh;
@@ -1581,6 +1584,7 @@ export class MeshDrawProcessor {
             resourceBindings: bindingSet.token,
             vertexLayoutIdentity: combinedLayouts,
             target,
+            depthMode: context.camera.depthMode,
             deviceGeneration: this.registry.generation
         });
         const revision = this.captureInstanceRevision(previousRecord, baseRevision, instancePlan);

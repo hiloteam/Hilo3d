@@ -92,6 +92,9 @@ There is one command scope and queue. The API does not promise async-compute que
 hardware ray tracing, mesh shaders, bindless descriptor arrays, sparse residency or indirect-count
 draws. Such future work needs explicit contracts rather than a native handle escape hatch.
 
+The [Gaussian splatting addon](./GAUSSIAN_SPLATTING.md) uses per-view compute projection, stable
+radix sorting and one indirect storage draw for a complete capture.
+
 Production consumers include [Clustered rendering](./MODERN_WEBGPU_RENDERING_ROADMAP.md),
 [particles](./PARTICLE_SYSTEM.md), [auto exposure](./PBR_AND_POST_PROCESSING.md),
 [atmosphere](./PHYSICAL_ATMOSPHERE_AND_WEATHER.md) and [DDGI](./DYNAMIC_GLOBAL_ILLUMINATION.md).

@@ -16,6 +16,12 @@ export const addonAliases = [
         replacement: fileURLToPath(new URL('./addon-audio/src/index.ts', import.meta.url))
     },
     {
+        find: '@hilo/addon-gaussian-splatting',
+        replacement: fileURLToPath(
+            new URL('./addon-gaussian-splatting/src/index.ts', import.meta.url)
+        )
+    },
+    {
         find: '@hilo/addon-assets',
         replacement: fileURLToPath(new URL('./addon-assets/src/index.ts', import.meta.url))
     },

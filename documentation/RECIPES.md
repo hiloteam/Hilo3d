@@ -9,6 +9,34 @@ contract, not every npm release or browser/device. See [versions](./VERSIONS.md)
 Markdown snippets are synchronized from [recipe source](../test/types/recipes/); edit the
 TypeScript, then run `npm run docs:sync`. Source-link and snippet checks reject drift.
 
+## WebGPU Gaussian splatting (Unreleased)
+
+Use a Stage created with `backend: 'webgpu'`. Abort pending work before teardown. The Stage owns the
+attached node. Call `capture.destroy(stage.renderer)` when removing it early.
+[Formats and rendering limits](./GAUSSIAN_SPLATTING.md).
+
+<!-- recipe: test/types/recipes/gaussian-splatting.ts -->
+
+```ts
+import { GaussianSplat, loadGaussianSplat } from '@hilo/addon-gaussian-splatting';
+import type { Stage } from 'hilo3d';
+
+/** Use a WebGPU Stage with the camera aimed at the source coordinates. */
+export async function addCapture(
+    stage: Stage<'webgpu'>,
+    source: string | File,
+    signal: AbortSignal
+): Promise<GaussianSplat> {
+    const data = await loadGaussianSplat(source, { signal, maxSplats: 1_000_000 });
+    signal.throwIfAborted();
+    const capture = new GaussianSplat(data, { colorSpace: 'srgb' });
+    stage.addChild(capture);
+    return capture;
+}
+```
+
+<!-- /recipe -->
+
 ## Projected surfaces and smoke (Unreleased)
 
 The following recipe requires the current source checkout; these APIs are not part of the prepared

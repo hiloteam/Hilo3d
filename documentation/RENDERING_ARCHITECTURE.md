@@ -33,6 +33,10 @@ mapping 在命中点求值。`Mesh.contributeToGlobalIllumination = false`
 
 ## 1. 一帧是怎样完成的
 
+[高斯泼溅](./GAUSSIAN_SPLATTING.md) 位于独立的 WebGPU addon。Forward 和 Clustered
+Forward+ 在透明阶段经现有节点扩展记录每个视图的投影、压紧、稳定基数排序和间接绘制。同一视图的多个点云共用一次排序和索引实例绘制。单点云主视图的投影、排序和绘制参数在成功提交后可复用，其他视图使用图内临时缓冲。资源释放或设备恢复时缓存失效，源数据由 CPU
+shadow 恢复。普通网格的 PreparedDraw 目标版本同时检查相机的深度约定，确保共享附件格式相同的两个视图在切换标准与反向深度时仍可正确遮挡高斯。
+
 `ClusteredForwardPlusPipelineFactory` 的 `GPUSceneBucket.meshlets`
 可显式接入静态刚体几何页。离线工具生成完整 group
 LOD 和有界 meshlet；可选资产 addon 负责 HTTP、CPU 页租约和取消，renderer-local

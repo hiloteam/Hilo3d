@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+        <meta
+            name="description"
+            content="Explore a luminous jellyfish and a captured seashell in 3D, or open a local PLY, SPLAT or SPZ file with Hilo3D WebGPU."
+        />
+        <title>Pelagia · Hilo3D Splat Gallery</title>
+        <link rel="stylesheet" href="./gaussian_splatting.css" />
+    </head>
+    <body data-scene="pelagia" data-palette="aurora">
+        <main id="container" aria-label="Interactive 3D Gaussian sculpture"></main>
+        <header>
+            <div class="brand">
+                <svg class="mark" viewBox="0 0 42 42" aria-hidden="true">
+                    <ellipse cx="21" cy="21" rx="8.5" ry="19" />
+                    <ellipse cx="21" cy="21" rx="8.5" ry="19" transform="rotate(30 21 21)" />
+                    <ellipse cx="21" cy="21" rx="8.5" ry="19" transform="rotate(60 21 21)" />
+                    <ellipse cx="21" cy="21" rx="8.5" ry="19" transform="rotate(90 21 21)" />
+                    <ellipse cx="21" cy="21" rx="8.5" ry="19" transform="rotate(120 21 21)" />
+                    <ellipse cx="21" cy="21" rx="8.5" ry="19" transform="rotate(150 21 21)" />
+                </svg>
+                Hilo3D<span>Splat Gallery</span>
+            </div>
+            <div class="actions">
+                <span class="gpu">WebGPU</span>
+                <button
+                    type="button"
+                    id="open"
+                    class="glass"
+                    title="Open a local PLY, SPLAT or SPZ"
+                >
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M12 15V3m-5 5 5-5 5 5M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5" />
+                    </svg>
+                    Open file
+                </button>
+                <input id="file" type="file" hidden accept=".ply,.splat,.spz" />
+                <button
+                    type="button"
+                    id="expand"
+                    class="glass circle"
+                    title="Full screen"
+                    aria-label="Full screen"
+                >
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path class="off" d="M9 4H4v5m11-5h5v5M9 20H4v-5m11 5h5v-5" />
+                        <path class="on" d="M4 9h5V4m11 5h-5V4M4 15h5v5m11-5h-5v5" />
+                    </svg>
+                </button>
+            </div>
+        </header>
+
+        <section class="caption" aria-label="Current exhibit">
+            <div class="overline">3D Gaussian Splatting</div>
+            <h1 id="title">Pelagia</h1>
+            <div class="meta">
+                <svg viewBox="0 0 20 20" aria-hidden="true" fill="currentColor" stroke="none">
+                    <circle cx="10" cy="3" r="1.65" />
+                    <circle cx="4" cy="6.5" r="1.65" />
+                    <circle cx="16" cy="6.5" r="1.65" />
+                    <circle cx="10" cy="10" r="1.65" />
+                    <circle cx="4" cy="13.5" r="1.65" />
+                    <circle cx="16" cy="13.5" r="1.65" />
+                    <circle cx="10" cy="17" r="1.65" />
+                </svg>
+                <span id="info">Building sculpture…</span>
+            </div>
+        </section>
+        <div id="palette" role="group" aria-label="Light palette">
+            <button
+                type="button"
+                aria-label="Aurora"
+                title="Aurora"
+                data-water="aurora"
+                aria-pressed="true"
+            ></button>
+            <button
+                type="button"
+                aria-label="Coral"
+                title="Coral"
+                data-water="coral"
+                aria-pressed="false"
+            ></button>
+            <button
+                type="button"
+                aria-label="Lagoon"
+                title="Lagoon"
+                data-water="lagoon"
+                aria-pressed="false"
+            ></button>
+            <span id="paletteName">Aurora</span>
+        </div>
+
+        <div role="status" id="notice">Preparing WebGPU…</div>
+
+        <footer>
+            <button type="button" id="sample">
+                <span class="circle glass specimen">
+                    <svg viewBox="0 0 32 32" class="shell" aria-hidden="true">
+                        <path
+                            d="M13 27 3.5 17Q1 13 5 11Q4 7 9 7Q10 3 14 5Q16 2 19 5Q23 3 24 7Q29 8 28 11Q32 14 28 18L19 27Z"
+                        />
+                        <path d="M5 11 15 26 9 7M14 5l2 21 3-21M24 7l-7 19 11-15" />
+                    </svg>
+                    <svg viewBox="0 0 32 32" class="jelly" aria-hidden="true">
+                        <path
+                            d="M4 15a12 12 0 0 1 24 0q-3 4-6 0-3 4-6 0-3 4-6 0-3 4-6 0ZM10 15Q11 4 16 3q5 1 6 12M8 18q-1 2 0 4t-1 5m6-9q-1 3 0 5t-1 6m6-11q-1 2 0 4t-1 5m6-9q-1 3 0 5t-1 6"
+                        />
+                    </svg>
+                </span>
+                <span class="next-text"
+                    ><small>Switch to</small><span id="nextName">Seashell</span></span
+                >
+                <svg viewBox="0 0 24 24" class="arrow" aria-hidden="true">
+                    <path d="M4 12h16m-6-6 6 6-6 6" />
+                </svg>
+            </button>
+            <div class="center">
+                <section id="settings" class="glass" aria-label="Rendering controls" hidden>
+                    <div class="row">
+                        <label for="size">Splat size</label
+                        ><output for="size" id="value">100%</output>
+                    </div>
+                    <input id="size" type="range" min="15" max="200" value="100" />
+                    <label class="row"
+                        >Up axis<select id="axis">
+                            <option value="0">+Y</option>
+                            <option value="180">−Y</option>
+                            <option value="-90">+Z</option>
+                            <option value="90">−Z</option>
+                        </select></label
+                    >
+                    <label class="row" id="shRow"
+                        >View-dependent color<input type="checkbox" id="sh" checked
+                    /></label>
+                    <label class="row" id="glowRow"
+                        >Bioluminescence<input type="checkbox" id="glow" checked
+                    /></label>
+                </section>
+                <nav class="dock glass" aria-label="View controls">
+                    <button
+                        type="button"
+                        id="motion"
+                        class="circle"
+                        title="Pause motion"
+                        aria-label="Pause motion"
+                        aria-pressed="true"
+                    >
+                        <svg
+                            viewBox="0 0 24 24"
+                            fill="currentColor"
+                            stroke="none"
+                            aria-hidden="true"
+                        >
+                            <path class="on" d="M6 5h4v14H6zm8 0h4v14h-4z" />
+                            <path class="off" d="M7 4v16l13-8z" />
+                        </svg>
+                    </button>
+                    <i></i>
+                    <button type="button" id="form" aria-pressed="true">
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <circle cx="12" cy="12" r="8.7" />
+                            <path d="M6.5 12a5.5 5.5 0 0 1 5.5-5.5" />
+                        </svg>
+                        Form
+                    </button>
+                    <button type="button" id="points" aria-pressed="false">
+                        <svg
+                            viewBox="0 0 24 24"
+                            aria-hidden="true"
+                            fill="currentColor"
+                            stroke="none"
+                        >
+                            <circle cx="5" cy="5" r="1.5" />
+                            <circle cx="12" cy="5" r="1.5" />
+                            <circle cx="19" cy="5" r="1.5" />
+                            <circle cx="5" cy="12" r="1.5" />
+                            <circle cx="12" cy="12" r="1.5" />
+                            <circle cx="19" cy="12" r="1.5" />
+                            <circle cx="5" cy="19" r="1.5" />
+                            <circle cx="12" cy="19" r="1.5" />
+                            <circle cx="19" cy="19" r="1.5" />
+                        </svg>
+                        Points
+                    </button>
+                    <i></i>
+                    <button
+                        type="button"
+                        id="reset"
+                        class="circle"
+                        aria-label="Reset view"
+                        title="Reset view"
+                    >
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M4 11a8 8 0 1 1 2.2 6.6M4 5v6h6" />
+                        </svg>
+                    </button>
+                    <button
+                        type="button"
+                        id="adjust"
+                        class="circle"
+                        title="Settings"
+                        aria-haspopup="true"
+                        aria-expanded="false"
+                        aria-controls="settings"
+                        aria-label="Settings"
+                    >
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M3 7h3m6 0h9M3 17h10m6 0h2" />
+                            <circle cx="9" cy="7" r="2.7" />
+                            <circle cx="16" cy="17" r="2.7" />
+                        </svg>
+                    </button>
+                </nav>
+            </div>
+            <div id="gestures">
+                <svg viewBox="0 0 24 28" aria-hidden="true">
+                    <rect x="4" y="2" width="16" height="24" rx="8" />
+                    <path d="M12 7v4" />
+                </svg>
+                <span>Drag to orbit<br />Scroll to zoom</span>
+            </div>
+        </footer>
+        <script type="module" src="./gaussian_splatting.ts"></script>
+    </body>
+</html>

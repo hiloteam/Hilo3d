@@ -21,8 +21,8 @@ npm run examples:dev
 
 仓库采用一个 Git 仓库、一个 lockfile 和一组根级质量门禁管理多个独立发布包，也就是 npm workspaces
 monorepo；它不是把所有能力重新合并为一个 npm 包。当前发布边界是根目录的 `hilo3d` 核心包，以及
-`addon-particle/`、`addon-physics/`、`addon-live2d/`、`addon-assets/`、`addon-audio/`
-五个 workspace：
+`addon-particle/`、`addon-physics/`、`addon-live2d/`、`addon-assets/`、`addon-audio/` 和
+`addon-gaussian-splatting/` 六个 workspace：
 
 - 粒子和物理，尤其 Rapier WASM，保持独立包和显式导入，未使用的能力不会进入核心依赖图；
 - addon 用 peer dependency 声明支持的核心版本，用本地 `file:..` dev
@@ -38,7 +38,7 @@ bundle 和独立许可证；应用构建自动携带本地运行时资源，不�
 `addon-live2d/tools/` 和 `addon-live2d/test/`，不进入 npm 发布内容；根级入口只负责编排。细节见
 [Live2D](./LIVE2D.md)。
 
-保持独立发布包比“单 npm 包 + 可选导出”更符合按需安装、WASM 隔离和依赖所有权。当前六个包尚不足以证明把根核心整体搬到
+保持独立发布包比“单 npm 包 + 可选导出”更符合按需安装、WASM 隔离和依赖所有权。当前七个包尚不足以证明把根核心整体搬到
 `packages/hilo3d/`
 的大规模路径迁移有收益；如果以后出现独立版本、独立负责人或更多共享构建包，再统一迁入
 `packages/*`，不改变上述发布边界。
@@ -108,6 +108,8 @@ semantic、glTF、动画状态、纹理来源等动态结构均有明确的 inte
 
 ### 运行时与资源
 
+- [高斯泼溅](./GAUSSIAN_SPLATTING.md) 由独立的 `@hilo/addon-gaussian-splatting`
+  提供，使用 WebGPU 节点扩展。包门禁检查独立 ESM 入口、声明、source map 和实际 tarball 消费。
 - 音频由独立 `@hilo/addon-audio` 管理，复用公共 Stage System ABI，核心和渲染后端不引用音频。
   `npm run test:audio`
   验证真实 PCM、调度、缓存和生命周期；包门禁还验证实际 tarball 的用户手势解锁、流式播放与销毁。预算和证据边界见[音频合同](./AUDIO.md)。
@@ -206,7 +208,7 @@ API Extractor 的 release-tag 提示按项目级固定政策关闭：Hilo3d
 export、API 差异或 TypeDoc 验证，也不是待删除的迁移豁免。
 
 `npm run site:build`
-是本地和 CI 部署 API 文档的单一入口。它会先为核心包、粒子、物理、Live2D、资产和音频 addon 构建并检查声明，再生成 TypeDoc、示例和相互链接的站点；工作流不得在未生成这六个包时直接调用依赖预构建产物的 API 检查。
+是本地和 CI 部署 API 文档的单一入口。它会先为核心包、粒子、物理、Live2D、资产、音频和高斯泼溅 addon 构建并检查声明，再生成 TypeDoc、示例和相互链接的站点；工作流不得在未生成这七个包时直接调用依赖预构建产物的 API 检查。
 
 typed lint 同样遵循干净 checkout 规则：工作流调用
 `npm run lint`，由该命令先构建核心和 addon 声明，再执行 ESLint；不得自行组合会遗漏 workspace 声明的
@@ -646,24 +648,24 @@ npm run release:tag:push
 `release:check` 保留为完整 `validate`
 的显式别名，可用于本地候选版本验收，但不再是 tag 发布步骤。功能提交 push 触发的普通 CI 负责单元、覆盖率、RHI、浏览器、视觉、文档、API 和包消费门禁；发布操作应在该提交的 CI 通过后进行。
 
-`release:tag:push` 要求工作区干净，确认根包与五个 addon 的版本完全一致、可作为 Git tag，并拒绝本地或
+`release:tag:push` 要求工作区干净，确认根包与六个 addon 的版本完全一致、可作为 Git tag，并拒绝本地或
 `origin` 上指向其他提交的同名 tag。命令创建带 `publish <version>` 注释的版本 tag，只推送
 `refs/tags/<version>`，再从远端核验其目标提交；同一提交上的重试是幂等的。
 
 `.github/workflows/publish.yml` 监听版本 tag。GitHub-hosted
-runner 只用仓库固定的 Node/npm 工具链确认 tag、六个包版本与提交完全一致，不重复执行普通 push
+runner 只用仓库固定的 Node/npm 工具链确认 tag、七个包版本与提交完全一致，不重复执行普通 push
 CI 已经覆盖的功能门禁；随后切换到 npm Trusted Publishing 支持的 Node 24/npm
-11，通过 OIDC 依次发布核心、粒子、物理、Live2D、资产和音频 addon。五个 addon 的 `hilo3d` peer
-dependency 必须等于同批版本；幂等重试跳过 registry 中已经存在的包版本。预发布版本自动使用
+11，通过 OIDC 依次发布核心、粒子、物理、Live2D、资产、音频和高斯泼溅 addon。六个 addon 的 `hilo3d`
+peer dependency 必须等于同批版本；幂等重试跳过 registry 中已经存在的包版本。预发布版本自动使用
 `next`，正式版本使用 `latest`，不得让 prerelease 覆盖 `latest`。npm package 的 Trusted
-Publisher 必须为六个 npm 包分别绑定 `hiloteam/Hilo3d` 与 `publish.yml`，允许
+Publisher 必须为七个 npm 包分别绑定 `hiloteam/Hilo3d` 与 `publish.yml`，允许
 `npm publish`；workflow 只授予 `contents: read` 与
 `id-token: write`。如 registry 只接受了部分包，可通过 workflow dispatch 传入已有 `release_tag`
 重试；workflow 会检出该 tag，并跳过 registry 中已经存在的同版本包。
 
 ### 发布候选准备
 
-核心和五个 addon 同步更新 `version`，五个 addon 的 `peerDependencies.hilo3d`
+核心和六个 addon 同步更新 `version`，六个 addon 的 `peerDependencies.hilo3d`
 精确匹配核心，并同步 lockfile。把本次 CHANGELOG 条目归入目标版本；在 npm 接受发布前明确保留候选状态。更新
 `VERSIONS.md`、相关合同、recipes、addon README 和 `llms.txt`
 的可用版本边界，不要把未完成的功能或物理 GPU 性能证据改为已完成。recipe 代码先改源文件，再执行
@@ -675,7 +677,7 @@ Publisher 必须为六个 npm 包分别绑定 `hiloteam/Hilo3d` 与 `publish.yml
 并固定具体版本，无需为每次 alpha 发布修改解析逻辑；用户已经安装的技能需要单独更新。
 
 首次发布 addon 前，确认 npm 包名、组织权限和包级 Trusted
-Publisher 已准备好。新包不应假定已继承核心的发布配置；六个包分别绑定同一仓库和
+Publisher 已准备好。新包不应假定已继承核心的发布配置；七个包分别绑定同一仓库和
 `publish.yml`。版本提交完成后等待该提交的 Required CI 通过，再推送版本 tag。成功后逐包核验版本、
 `next` 和精确 peer，并从干净 tag 构建带 provenance 的发布文档；最终删除对应的候选状态说明。
 

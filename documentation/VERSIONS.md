@@ -16,6 +16,9 @@ MAT1 cloth sheen, thin diffuse transmission, `SubsurfaceScatteringProfile` and
 `SubsurfaceScattering` are also **Unreleased source**. Their loader mappings and explicit rendering
 limits are documented in [MAT1 surfaces](./MAT1_SURFACES.md); they are not alpha.9 registry APIs.
 
+The [WebGPU Gaussian splatting addon](./GAUSSIAN_SPLATTING.md) is **Unreleased source**. Its
+workspace version follows the current checkout. Use the core and addon from the same build.
+
 ## Install a matching release
 
 For Hilo3D 2.0 alpha, use `npm install --save-exact hilo3d@next`. Resolve and pin the concrete
@@ -24,10 +27,10 @@ returned `latest: 1.19.1` and `next: 2.0.0-alpha.8`; these are dated observation
 values. Live2D, assets and audio returned 404 on that date and need first-publication setup. Use
 `npm view hilo3d dist-tags --json` to inspect current channels.
 
-Optional `@hilo/addon-particle`, `@hilo/addon-physics`, `@hilo/addon-live2d` and
-`@hilo/addon-assets` and `@hilo/addon-audio` packages must match the exact core version. The physics
-adapters also require the chosen dimension's Rapier peer. The installed `.d.ts` files are the
-consumer's exact API reference; repository internals are not supported deep imports.
+Optional `@hilo/addon-particle`, `@hilo/addon-physics`, `@hilo/addon-live2d`, `@hilo/addon-assets`,
+`@hilo/addon-audio` and `@hilo/addon-gaussian-splatting` packages must match the exact core version.
+The physics adapters also require the chosen dimension's Rapier peer. The installed `.d.ts` files
+are the consumer's exact API reference; repository internals are not supported deep imports.
 
 ## Documentation builds
 

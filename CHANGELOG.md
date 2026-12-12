@@ -7,6 +7,13 @@
   Players, and select a rolling WebGPU DDGI window with bounded updates for moving lights and
   geometry.
 
+- Load and render 3D Gaussian captures with the optional WebGPU `@hilo/addon-gaussian-splatting`
+  package. Visible clouds share a GPU radix sort and one indexed draw. Stable single-cloud views
+  reuse submitted projections unless `cacheView` is disabled. Inspect PLY, SPLAT and legacy SPZ
+  files in the Pelagia gallery with half-float scene color.
+- Refresh cached mesh draws when cameras switch depth conventions on matching attachment formats.
+  This preserves opaque occlusion when composing Gaussian clouds with meshes.
+
 - Reuse empty addon-participant discovery during Clustered recording for fully visited GPU Scene
   views, preserving live view and hook behavior for mixed content.
 

@@ -39,11 +39,11 @@ const examplesDirectory = fileURLToPath(new URL('../../examples/', import.meta.u
 const repositoryRoot = fileURLToPath(new URL('../../', import.meta.url));
 // Reviewed totals live in this contract. Browser tests derive their expectations from the catalog.
 const REVIEWED_CATALOG = {
-    scenes: 98,
+    scenes: 99,
     galleries: 2,
-    featured: 30,
+    featured: 31,
     webgl2Only: 1,
-    webgpuOnly: 16
+    webgpuOnly: 17
 } as const;
 const genericReleaseTestSource = readFileSync(
     fileURLToPath(new URL('./examples.spec.ts', import.meta.url)),
@@ -126,6 +126,7 @@ describe('example release matrix contract', () => {
                         path === 'shadow_residency_sanctum.html' ||
                         path === 'screen_space_reflections_palace.html' ||
                         path === 'temporal_aa_observatory.html' ||
+                        path === 'gaussian_splatting.html' ||
                         path === 'compute_gpu_driven.html' ||
                         path === 'compute_eclipse_shrine.html' ||
                         path === 'compute_particles.html' ||
@@ -233,6 +234,12 @@ describe('example release matrix contract', () => {
             category: 'rendering',
             featured: true,
             supportedBackends: ['webgl2', 'webgpu']
+        });
+        expect(catalog.find(entry => entry.path === 'gaussian_splatting.html')).toMatchObject({
+            title: 'Pelagia / 浮光水母 — 3D Gaussian Splatting',
+            category: 'compute',
+            featured: true,
+            supportedBackends: ['webgpu']
         });
         const strata = catalog.find(entry => entry.path === 'meshlet_strata.html');
         expect(strata).toMatchObject({
@@ -437,6 +444,7 @@ describe('example release matrix contract', () => {
             'shadow_residency_sanctum.html',
             'screen_space_reflections_palace.html',
             'temporal_aa_observatory.html',
+            'gaussian_splatting.html',
             'compute_gpu_driven.html',
             'compute_eclipse_shrine.html',
             'compute_particles.html',
@@ -530,6 +538,7 @@ describe('example release matrix contract', () => {
             'meshlet_strata.html': { test: '1' },
             'loader/glTF_loader.html': { model: 'BoomBox' },
             'audio_piano.html': { test: '1', quality: 'production' },
+            'gaussian_splatting.html': { test: '1' },
             'live2d.html': { test: '1' },
             'tidepost_harbor.html': { test: '1' },
             'mat1_soft_matter.html': { test: '1' },

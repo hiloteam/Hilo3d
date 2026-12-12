@@ -1,3 +1,4 @@
+import type * as SplatPerformance from './fixtures/gaussian-splat-performance';
 import { expect, test, type Page } from '@playwright/test';
 import { PNG } from 'pngjs';
 import { installPageFailureMonitor } from './page-failure-monitor';
@@ -538,6 +539,42 @@ test('Sponza depth prepass stays coherent through a complete camera tour @webgpu
         }
         expect(visitedViews.size).toBeGreaterThanOrEqual(8);
         failures.assertEmpty('Sponza depth-prepass camera-tour browser failures');
+    } finally {
+        await failures.dispose();
+    }
+});
+
+test('measures Gaussian splatting on a native WebGPU adapter', async ({ page }, testInfo) => {
+    test.setTimeout(120_000);
+    await installNativeAdapterGate(page);
+    const failures = await installPageFailureMonitor(page);
+    try {
+        await page.goto('/examples/gaussian_splatting.html?backend=webgpu&native=1&scene=seashell');
+        await expect(page.locator('#notice')).toHaveText('');
+        const result = await page.evaluate(async modulePath => {
+            const fixture = (await import(modulePath)) as typeof SplatPerformance;
+            const rows = await fixture.measureGaussianSplats();
+            return { rows, audit: window.__HILO3D_NATIVE_WEBGPU_AUDIT__ };
+        }, '/test/ui/fixtures/gaussian-splat-performance.ts');
+        expect(result.audit?.failure).toBeNull();
+        expect(result.audit?.observations.length).toBeGreaterThan(0);
+        expect(result.rows).toHaveLength(7);
+        for (const row of result.rows) {
+            const outside = row.name.endsWith('outside');
+            expect(row.count).toBeGreaterThan(100_000);
+            expect(row.indirectDraws).toBe(outside ? 0 : 1);
+            if (outside || row.name.endsWith('static')) expect(row.dispatches).toBe(0);
+            else expect(row.dispatches).toBeGreaterThan(0);
+            if (outside) expect(row.litPixels).toBe(0);
+            else expect(row.litPixels).toBeGreaterThan(50_000);
+            expect(row.medianMs).toBeGreaterThan(0);
+            expect(row.p95Ms).toBeGreaterThanOrEqual(row.medianMs);
+        }
+        await testInfo.attach('gaussian-splatting-native.json', {
+            body: JSON.stringify(result, null, 2),
+            contentType: 'application/json'
+        });
+        failures.assertEmpty('native Gaussian splatting');
     } finally {
         await failures.dispose();
     }

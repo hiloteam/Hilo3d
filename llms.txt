@@ -5,7 +5,7 @@
 
 This index describes the current source documentation, which may include Unreleased features. For
 the 2.0 alpha install `hilo3d@next`, resolve an exact version, and use that package's declarations.
-The unqualified `latest` channel may select 1.x. All five optional addons must match the exact core
+The unqualified `latest` channel may select 1.x. All optional addons must match the exact core
 version. DDGI, Live2D, assets and audio are prepared for alpha.9, with publication pending; consult
 the version boundaries before installing.
 
@@ -39,6 +39,8 @@ readonly storage raster uses constrained GLSL ES 3.10 and the common Naga transl
 - [Cloth and subsurface](./documentation/MAT1_SURFACES.md): Unreleased sheen, thin transmission and
   profile diffusion with explicit pipeline and memory requirements.
 - [Transparency](./documentation/TRANSPARENCY.md): Sorted/refraction and opt-in weighted OIT.
+- [3D Gaussian splatting](./documentation/GAUSSIAN_SPLATTING.md) covers the unreleased WebGPU addon
+  and the local PLY, SPLAT and SPZ viewer.
 - [Particles](./documentation/PARTICLE_SYSTEM.md): Optional addon, CPU/GPU/stateless plans and
   authoring contracts.
 - [Audio](./documentation/AUDIO.md): Optional spatial sound (alpha.9 candidate), bounded voices,
