@@ -537,7 +537,9 @@ for (const backend of ['webgl2', 'webgpu'] as const) {
         });
         let published: StaticHost | undefined;
         try {
-            await page.goto(`${editorHost.origin}/editor/?backend=${backend}`);
+            // Keep Studio rendering paced while all 133 authored simulation steps run.
+            await page.setViewportSize({ width: 1024, height: 720 });
+            await page.goto(`${editorHost.origin}/editor/?backend=${backend}&test=1`);
             await expect(page.locator('#app')).toHaveAttribute('data-ready', 'true');
             await page.getByRole('button', { name: 'Project browser', exact: true }).click();
             await page.getByRole('button', { name: 'Create Lantern Passage game' }).click();
@@ -715,10 +717,18 @@ for (const backend of ['webgl2', 'webgpu'] as const) {
                 await page.goto(`${published.origin}/?backend=webgpu&quality=cell-gi&test=1`);
                 await expect(page.locator('#player')).toHaveAttribute('data-ready', 'true');
                 await expect(page.locator('#player')).toHaveAttribute('data-lighting', 'detail');
+                // Detail readiness precedes the first rendered frame. Wait for real canvas
+                // submission and completion before starting the isolated script worker.
+                await expect
+                    .poll(async () =>
+                        completedRenderCommands(await readRenderHealth(page), backend)
+                    )
+                    .toBeGreaterThan(0);
+                await captureStableFrame(page, backend, { frames: 1 });
                 await page.getByRole('button', { name: 'Start experience' }).click();
                 await expect(page.locator('#player')).toHaveAttribute('data-state', 'playing');
                 await expect(page.locator('#error')).not.toBeVisible();
-                const live = PNG.sync.read(await page.locator('canvas').screenshot());
+                const live = await captureReceiver();
                 expect(new Set(live.data).size).toBeGreaterThan(30);
             }
         } finally {
