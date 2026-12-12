@@ -13,8 +13,8 @@ export function noteName(midi: number): string {
     return `${['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'][midi % 12] ?? 'C'}${String(Math.floor(midi / 12) - 1)}`;
 }
 
-/** Smooth closed grand-piano outline, extruded with independent side normals. */
-function pianoBodyGeometry(thickness: number): H.Geometry {
+/** The case, open rim, lid and binding follow the same curved grand-piano outline. */
+function pianoBodyGeometry(thickness: number, part: 'case' | 'rim' | 'lid' = 'case'): H.Geometry {
     const outline: [number, number][] = [
         [-2.85, 1.38],
         [2.85, 1.38],
@@ -56,21 +56,36 @@ function pianoBodyGeometry(thickness: number): H.Geometry {
     for (const [index, a] of outline.entries()) {
         const b = outline[(index + 1) % outline.length];
         if (!b) continue;
-        triangle(
-            [-1, thickness / 2, -1],
-            [a[0] * 0.992, thickness / 2, a[1] * 0.992],
-            [b[0] * 0.992, thickness / 2, b[1] * 0.992],
-            [0, 1, 0]
-        );
-        triangle(
-            [-1, -thickness / 2, -1],
-            [b[0] * 0.992, -thickness / 2, b[1] * 0.992],
-            [a[0] * 0.992, -thickness / 2, a[1] * 0.992],
-            [0, -1, 0]
-        );
         const dx = b[0] - a[0],
             dz = b[1] - a[1],
             length = Math.hypot(dx, dz);
+        if (part === 'rim') {
+            const h = thickness / 2;
+            const ai = [a[0] * 0.958, h, a[1] * 0.958];
+            const bi = [b[0] * 0.958, h, b[1] * 0.958];
+            const ao = [a[0] * 0.992, h, a[1] * 0.992];
+            const bo = [b[0] * 0.992, h, b[1] * 0.992];
+            const bottomA = [a[0] * 0.958, -h, a[1] * 0.958];
+            const bottomB = [b[0] * 0.958, -h, b[1] * 0.958];
+            const inside = [dz / length, 0, -dx / length];
+            triangle(ai, ao, bo, [0, 1, 0]);
+            triangle(ai, bo, bi, [0, 1, 0]);
+            triangle(ai, bi, bottomA, inside);
+            triangle(bi, bottomB, bottomA, inside);
+        } else {
+            triangle(
+                [-1, thickness / 2, -1],
+                [a[0] * 0.992, thickness / 2, a[1] * 0.992],
+                [b[0] * 0.992, thickness / 2, b[1] * 0.992],
+                [0, 1, 0]
+            );
+            triangle(
+                [-1, -thickness / 2, -1],
+                [b[0] * 0.992, -thickness / 2, b[1] * 0.992],
+                [a[0] * 0.992, -thickness / 2, a[1] * 0.992],
+                [0, -1, 0]
+            );
+        }
         for (let segment = 0; segment < profiles.length - 1; segment++) {
             const upper = profiles[segment],
                 lower = profiles[segment + 1];
@@ -86,11 +101,66 @@ function pianoBodyGeometry(thickness: number): H.Geometry {
             triangle(al, bl, bu, normal);
         }
     }
-    return new H.Geometry({
+    const geometry = new H.Geometry({
         vertices: new H.GeometryData(new Float32Array(vertices), 3),
         normals: new H.GeometryData(new Float32Array(normals), 3),
         indices: new H.GeometryData(new Uint16Array(indices), 1)
     });
+    if (part === 'lid') {
+        const uvs = new Float32Array((vertices.length / 3) * 2);
+        for (let i = 0; i < vertices.length; i += 3) {
+            uvs[(2 * i) / 3] = ((vertices[i] ?? 0) + 2.85) / 5.7;
+            uvs[(2 * i) / 3 + 1] = ((vertices[i + 2] ?? 0) + 4.5) / 5.88;
+        }
+        geometry.uvs = new H.GeometryData(uvs, 2);
+    }
+    return geometry;
+}
+
+/** A star atlas baked once on the two lacquered faces, in the lid's local XZ plane. */
+function createLidInlay(): H.Texture<HTMLCanvasElement> {
+    const atlas = document.createElement('canvas');
+    atlas.width = atlas.height = 1024;
+    const brush = atlas.getContext('2d');
+    if (brush) {
+        const wash = brush.createLinearGradient(0, 0, 768, 1024);
+        wash.addColorStop(0, '#080d22');
+        wash.addColorStop(0.6, '#1b2950');
+        wash.addColorStop(1, '#0a1021');
+        brush.fillStyle = wash;
+        brush.fillRect(0, 0, 1024, 1024);
+        brush.fillStyle = '#c3e2ff';
+        for (let i = 0; i < 260; i++) {
+            const radius = 0.6 + (i % 5) * 0.35;
+            brush.beginPath();
+            brush.arc((i * 661) % 1024, (i * i * 29 + 217 * i) % 1024, radius, 0, Math.PI * 2);
+            brush.fill();
+        }
+        brush.strokeStyle = '#dbb378';
+        brush.lineWidth = 2.4;
+        for (const radius of [235, 258, 412]) {
+            brush.beginPath();
+            brush.ellipse(498, 581, radius * 1.56, radius, -0.35, 0, Math.PI * 2);
+            brush.stroke();
+        }
+        brush.fillStyle = '#ffdea2';
+        for (const [x, y, r] of [
+            [207, 294, 21],
+            [277, 704, 38],
+            [514, 598, 78],
+            [689, 771, 24],
+            [906, 562, 40]
+        ] as const) {
+            brush.beginPath();
+            brush.moveTo(x - r, y);
+            brush.quadraticCurveTo(x, y, x, y - 1.35 * r);
+            brush.quadraticCurveTo(x, y, x + r, y);
+            brush.quadraticCurveTo(x, y, x, y + 1.35 * r);
+            brush.quadraticCurveTo(x, y, x - r, y);
+            brush.fill();
+        }
+    }
+    return new H.Texture({ image: atlas, minFilter: H.constants.LINEAR_MIPMAP_LINEAR });
 }
 
 interface PianoKey {
@@ -135,8 +205,8 @@ export async function createPianoScene(
         brdfLUT,
         diffuseEnvMap: { texture: maps.diffuseEnvMap, encoding: 'srgb' as const },
         specularEnvMap: { texture: maps.specularEnvMap, encoding: 'srgb' as const },
-        diffuseEnvIntensity: 0.055,
-        specularEnvIntensity: 0.16
+        diffuseEnvIntensity: 0.17,
+        specularEnvIntensity: 0.4
     };
     const rounded = createLumenRoundedBox();
     const unitBox = new H.BoxGeometry();
@@ -150,11 +220,17 @@ export async function createPianoScene(
             roughness,
             ...environment
         });
-    const lacquer = material(0x05090e, 0.45, 0.19);
-    lacquer.specularEnvIntensity = 0.2;
-    const nickel = material(0x26313b, 0.78, 0.3);
-    const darkNickel = material(0x1a354a, 0.65, 0.38);
-    const wood = material(0x0b1117, 0.18, 0.47);
+    const lacquer = material(0x08132a, 0.54, 0.17);
+    lacquer.specularEnvIntensity = 0.54;
+    const nickel = material(0x5272aa, 0.72, 0.24);
+    const brass = material(0xe5945a, 0.7, 0.34);
+    brass.specularEnvIntensity = 0.14;
+    brass.emissionFactor.set(0.066, 0.034, 0.015, 1);
+    const strings = material(0xa36130, 0.71, 0.35);
+    strings.specularEnvIntensity = 0.12;
+    strings.emissionFactor.set(0.033, 0.014, 0.006, 1);
+    const wood = material(0x100b18, 0.12, 0.73);
+    wood.specularEnvIntensity = 0.06;
     function box(
         parent: H.Node,
         x: number,
@@ -179,12 +255,11 @@ export async function createPianoScene(
     }
     const nebula = createPianoNebula(stage, camera);
     const magic = createPianoMagicEffects(stage, camera);
-    // The instrument floats in darkness; no disc, luminous rim, dial marks or expanding rings.
-    // The soundboard, raised wing, triple castered legs and lyre are modeled independently.
+    // The raised rim surrounds the strings instead of covering them with a solid plate.
     new H.Mesh({ geometry: pianoBodyGeometry(0.48), material: lacquer, y: 2.25 }).addTo(root);
     new H.Mesh({
         geometry: pianoBodyGeometry(0.035),
-        material: nickel,
+        material: brass,
         y: 2.51,
         scaleX: 1.008,
         scaleZ: 1.008
@@ -196,18 +271,50 @@ export async function createPianoScene(
         scaleX: 0.985,
         scaleZ: 0.985
     }).addTo(root);
-    const lid = new H.Node({ x: -2.85, y: 2.67, rotationZ: 28 });
+    new H.Mesh({ geometry: pianoBodyGeometry(0.24, 'rim'), material: lacquer, y: 2.655 }).addTo(
+        root
+    );
+    const binding = pianoBodyGeometry(0.026, 'rim');
+    new H.Mesh({ geometry: binding, material: brass, y: 2.78 }).addTo(root);
+    const lid = new H.Node({ x: -2.85, y: 2.84, rotationZ: 32 });
     lid.addTo(root);
-    new H.Mesh({ geometry: pianoBodyGeometry(0.13), material: lacquer, x: 2.85 }).addTo(lid);
+    const atlas = createLidInlay();
+    textures.push(atlas);
+    const inlay = new H.PBRMaterial({
+        baseColor: new H.Color(0.015, 0.028, 0.073),
+        metallic: 0.58,
+        roughness: 0.18,
+        ...environment,
+        emission: { texture: atlas, encoding: 'srgb' },
+        emissionFactor: new H.Color(0.56, 0.62, 0.74)
+    });
+    new H.Mesh({ geometry: pianoBodyGeometry(0.13, 'lid'), material: inlay, x: 2.85 }).addTo(lid);
     new H.Mesh({
-        geometry: pianoBodyGeometry(0.025),
-        material: nickel,
+        geometry: binding,
+        material: brass,
         x: 2.85,
         y: -0.081,
         scaleX: 0.995,
         scaleZ: 0.995
     }).addTo(lid);
-    box(root, 1.66, 3.72, -0.4, 0.055, 2.5, 0.055, nickel).rotationZ = -18;
+    // Meet the underside of the raised lid at the socket, even if its angle changes.
+    const angle = (lid.rotationZ * Math.PI) / 180;
+    const propFoot = 2.62,
+        socket = 1.55;
+    const height = lid.y + (socket - lid.x) * Math.tan(angle) - 0.065 / Math.cos(angle) - 2.55;
+    const prop = box(
+        root,
+        (propFoot + socket) / 2,
+        2.55 + height / 2,
+        0.27,
+        0.069,
+        Math.hypot(propFoot - socket, height),
+        0.069,
+        brass
+    );
+    prop.rotationZ = (Math.atan2(propFoot - socket, height) * 180) / Math.PI;
+    box(root, propFoot, 2.62, 0.27, 0.19, 0.12, 0.21, brass);
+    box(root, socket, 2.54 + height, 0.27, 0.18, 0.09, 0.19, brass).rotationZ = lid.rotationZ;
     for (const [x, z] of [
         [-2.45, 0.95],
         [2.45, 0.95],
@@ -215,7 +322,9 @@ export async function createPianoScene(
     ]) {
         if (x === undefined || z === undefined) continue;
         box(root, x, 1.11, z, 0.27, 2.1, 0.28, lacquer);
-        box(root, x, 0.22, z, 0.29, 0.29, 0.31, nickel);
+        box(root, x, 1.91, z, 0.38, 0.17, 0.4, lacquer);
+        box(root, x, 1.82, z, 0.35, 0.044, 0.37, brass);
+        box(root, x, 0.22, z, 0.29, 0.18, 0.31, brass);
         new H.Mesh({
             geometry: sphere,
             material: nickel,
@@ -227,32 +336,35 @@ export async function createPianoScene(
             scaleZ: 0.16
         }).addTo(root);
     }
-    box(root, 0, 1.22, 1, 0.16, 1.48, 0.15, nickel);
+    for (const x of [-0.27, 0.27]) box(root, x, 1.22, 1, 0.095, 1.48, 0.13, lacquer);
     box(root, 0, 0.48, 1.2, 0.95, 0.11, 0.45, lacquer);
-    for (const x of [-0.29, 0, 0.29]) box(root, x, 0.38, 1.52, 0.18, 0.09, 0.67, nickel);
+    for (const x of [-0.29, 0, 0.29]) box(root, x, 0.38, 1.52, 0.18, 0.09, 0.67, brass);
     // Tension strings and soundboard braces remain visible beneath the lifted lid.
     for (let index = 0; index < 32; index++) {
         const x = -2.5 + index * 0.155;
-        const length = 3.8 - index * 0.081;
+        const length = 4.52 - index * 0.096;
         box(
             root,
             x,
             2.595,
-            0.84 - length / 2,
+            1.18 - length / 2,
             0.011,
             0.011,
             length,
-            index % 3 === 0 ? nickel : darkNickel,
+            index % 3 === 0 ? brass : strings,
             false
         );
     }
     for (const x of [-2.0, -0.75, 0.6])
-        box(root, x, 2.61, -0.72, 0.09, 0.09, 3.15, nickel).rotationY = 8;
+        box(root, x, 2.61, -0.52, 0.09, 0.09, 3.15, brass).rotationY = 8;
     box(root, 0, 2.14, 1.97, 5.72, 0.27, 1.35, lacquer);
     box(root, 0, 2.33, 1.42, 5.28, 0.05, 0.13, material(0x741b27, 0.05, 0.8));
-    box(root, 0, 2.14, 2.63, 5.73, 0.035, 0.04, nickel, false);
-    box(root, -2.78, 2.36, 2, 0.23, 0.22, 1.35, lacquer);
-    box(root, 2.78, 2.36, 2, 0.23, 0.22, 1.35, lacquer);
+    box(root, 0, 2.14, 2.63, 5.73, 0.023, 0.04, brass, false);
+    box(root, 0, 2.6, 1.35, 5.37, 0.018, 0.09, brass, false);
+    for (const x of [-2.78, 2.78]) {
+        box(root, x, 2.36, 2, 0.23, 0.22, 1.35, lacquer);
+        box(root, x, 2.48, 2, 0.022, 0.012, 1.3, brass, false);
+    }
     const keys = new Map<number, PianoKey>();
     let whiteIndex = 0;
     for (const midi of pianoNotes) {
@@ -306,9 +418,9 @@ export async function createPianoScene(
     plaque.height = 128;
     const ctx = plaque.getContext('2d');
     if (ctx) {
-        ctx.fillStyle = '#101d20';
+        ctx.fillStyle = '#091125';
         ctx.fillRect(0, 0, 1024, 128);
-        ctx.fillStyle = '#78bddc';
+        ctx.fillStyle = '#ffdb99';
         ctx.textAlign = 'center';
         ctx.font = '42px Georgia';
         ctx.fillText('N O C T U R N E', 512, 61);
@@ -320,12 +432,10 @@ export async function createPianoScene(
             geometry: new H.PlaneGeometry({ width: 1.85, height: 0.23 }),
             material: new H.PBRMaterial({
                 baseColorMap: { texture: plaqueTexture, encoding: 'srgb' },
-                metallic: 0.2,
-                roughness: 0.45,
-                ...environment
+                unlit: true
             }),
             castShadows: false,
-            y: 2.67,
+            y: 2.675,
             z: 1.4
         }).addTo(root);
     }
@@ -334,7 +444,7 @@ export async function createPianoScene(
     for (const x of [-0.83, 0.83])
         for (const z of [3.52, 4.2]) {
             box(root, x, 0.54, z, 0.12, 1.04, 0.12, lacquer);
-            box(root, x, 0.12, z, 0.125, 0.15, 0.125, nickel);
+            box(root, x, 0.12, z, 0.125, 0.15, 0.125, brass);
         }
     let enabled = true,
         energy = 0,
@@ -346,6 +456,8 @@ export async function createPianoScene(
     });
     const ray = new H.Ray();
     const burstPosition = new H.Vector3();
+    const projected = new H.Vector3();
+    let focusX = 0.6;
     return {
         dispose(): void {
             magic.dispose();
@@ -381,15 +493,33 @@ export async function createPianoScene(
         },
         update(seconds, dt): void {
             energy *= Math.exp(-dt * 2.2);
-            let heldEnergy = 0;
+            let heldEnergy = 0,
+                weightedX = 0;
             for (const key of keys.values()) {
-                if (key.held) heldEnergy += key.level * 0.9;
+                if (!key.held) continue;
+                const weight = key.level * 0.9;
+                weightedX += weight * key.mesh.x;
+                heldEnergy += weight;
+            }
+            if (heldEnergy > 0) {
+                projected
+                    .set(weightedX / heldEnergy, 2.5, 2)
+                    .transformMat4(root.worldMatrix)
+                    .transformMat4(camera.viewProjectionMatrix);
+                focusX = Math.min(1, Math.max(0, 0.5 + projected.x * 0.5));
             }
             const target = Math.min(1, Math.max(energy, heldEnergy));
             const response = target > illumination ? 12 : 1.9;
             illumination += (target - illumination) * (1 - Math.exp(-dt * response));
+            const shimmer = enabled ? illumination : 0;
+            inlay.emissionFactor.set(
+                0.56 + shimmer * 0.45,
+                0.62 + shimmer * 0.77,
+                0.74 + shimmer * 1.7,
+                1
+            );
             magic.update(seconds, dt, illumination);
-            nebula.update(seconds, illumination * 0.75);
+            nebula.update(seconds, illumination * 0.86, focusX);
             for (const key of keys.values()) {
                 key.energy = Math.max(
                     key.held ? key.level * 0.68 : 0,

@@ -4,11 +4,20 @@
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title>Directional &amp; Spot Shadows — Hilo3D</title>
-        <link rel="stylesheet" type="text/css" href="./example.css" />
+        <link rel="stylesheet" href="./example.css" />
     </head>
     <body>
         <div id="container"></div>
-
+        <div class="demoControls">
+            <label
+                >Lighting<select id="lighting">
+                    <option value="combined">Combined</option>
+                    <option value="sun">Sunlight</option>
+                    <option value="spots">Spotlights</option>
+                </select></label
+            >
+            <label>Soft edge<input id="edge" type="range" min="1" max="18" value="6" /></label>
+        </div>
         <script type="module" src="./shadow.ts"></script>
     </body>
 </html>

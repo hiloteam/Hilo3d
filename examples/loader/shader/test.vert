@@ -8,9 +8,12 @@ layout(std140) uniform ShaderLoaderBlock {
     float u_diff;
 };
 void main(void) {
-    v_uv = a_uv;
-    vec4 pos = vec4(a_pos, 1.0);
-    float angle = pos.x * pos.y * 30.0 + u_diff;
-    pos.z = sin(angle) * 0.02;
-    gl_Position = u_mat * pos;
+    float a = (a_pos.x + 0.5) * 6.2831853;
+    float t = a * 3.0 + u_diff;
+    float twist = a * 2.0 - u_diff;
+    float radius = 1.02 + 0.36 * cos(t) + a_pos.y * 0.60 * cos(twist);
+    vec3 pos = vec3(radius * cos(a), radius * sin(a),
+                    0.44 * sin(t) + a_pos.y * 0.60 * sin(twist));
+    v_uv = vec2(a_uv.x + u_diff * 0.1, a_uv.y);
+    gl_Position = u_mat * vec4(pos, 1.0);
 }

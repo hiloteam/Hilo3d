@@ -1,20 +1,30 @@
 import * as Hilo3d from '../src/Hilo3d';
 import { createExampleContext } from './shared/init';
 
-const { camera, stage, renderer } = await createExampleContext();
-
-renderer.clearColor = new Hilo3d.Color(0, 0, 0, 1);
-const container = new Hilo3d.Node();
-const geometry = new Hilo3d.SphereGeometry({
-    radius: 1,
-    heightSegments: 32,
-    widthSegments: 64
+const { camera, stage, stats, onDispose } = await createExampleContext({
+    camera: { z: 3 },
+    controls: { minDistance: 0.75, maxDistance: 7 },
+    stage: { clearColor: new Hilo3d.Color(0.014, 0.038, 0.048) }
 });
+stats.dispose();
+const fit = (): void => {
+    camera.fov = (360 / Math.PI) * Math.atan(Math.max(0.265, 0.37 / camera.aspect));
+};
+fit();
+window.addEventListener('resize', fit);
+onDispose(() => {
+    window.removeEventListener('resize', fit);
+});
+const geometry = new Hilo3d.PlaneGeometry({ width: 2, height: (2 * 941) / 1672 });
+// The artwork uses top-left logical UVs, just like the Canvas postcard.
+geometry.uvs = new Hilo3d.GeometryData(new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), 2);
 const diffuseTexture = new Hilo3d.LazyTexture({
-    src: new URL('./image/UV_Grid_Sm.jpg', import.meta.url).href,
+    src: new URL('./image/2d/moonlit-conservatory.png', import.meta.url).href,
     minFilter: Hilo3d.constants.LINEAR_MIPMAP_LINEAR
 });
-let elapsedTime = 0;
+onDispose(() => {
+    diffuseTexture.destroy();
+});
 const portableCoordinateShader = Hilo3d.Shader.shaders['method/portableCoordinates.glsl'];
 if (portableCoordinateShader === undefined) {
     throw new Error('Portable coordinate shader helpers are unavailable');
@@ -22,15 +32,15 @@ if (portableCoordinateShader === undefined) {
 Hilo3d.registerUniformBlockBinding('TextureLodModelBlock');
 Hilo3d.registerUniformBlockBinding('TextureLodMaterialBlock');
 const modelLayout = Hilo3d.createStd140Layout({ u_modelViewProjectionMatrix: 'mat4' });
-const materialLayout = Hilo3d.createStd140Layout({ u_time: 'float' });
+const materialLayout = Hilo3d.createStd140Layout({ u_level: 'float' });
 const modelBlock = Hilo3d.UniformBuffer.fromSchema(modelLayout);
-const materialBlock = Hilo3d.UniformBuffer.fromSchema(materialLayout, { u_time: 0 });
+const materialBlock = Hilo3d.UniformBuffer.fromSchema(materialLayout, { u_level: 0 });
 const modelViewProjection = new Hilo3d.Matrix4();
 const mesh = new Hilo3d.Mesh({
     geometry,
     material: new Hilo3d.ShaderMaterial({
-        sourceRevision: 'UVAnimation',
-        cullMode: 'front',
+        sourceRevision: 'ConservatoryLOD',
+        cullMode: 'none',
         defines: { USE_SHADER_TEXTURE_LOD: 1 },
         uniforms: {
             u_diffuse: {
@@ -52,15 +62,12 @@ const mesh = new Hilo3d.Mesh({
                 in vec2 v_texcoord0;
                 uniform sampler2D u_diffuse;
                 layout(std140) uniform TextureLodMaterialBlock {
-                    float u_time;
+                    float u_level;
                 };
                 layout(location = 0) out vec4 fragmentColor;
-                                
+
                 void main(void) {
-                    float uOffset = cos(u_time * 0.0001) + .5;
-                    float level = (sin(u_time * 0.0013) * 0.5 + 0.5) * 9.;
-                    vec4 diffuse = textureLod(u_diffuse, hiloTextureUV(vec2(v_texcoord0.x + uOffset, v_texcoord0.y)), level);
-                    fragmentColor = diffuse;
+                    fragmentColor = textureLod(u_diffuse, hiloTextureUV(v_texcoord0), u_level);
                 }
             `,
         vs: `#version 300 es
@@ -80,14 +87,22 @@ const mesh = new Hilo3d.Mesh({
             `
     })
 });
-mesh.onUpdate = deltaTime => {
-    elapsedTime += deltaTime;
-    materialBlock.set('u_time', elapsedTime);
+const level = document.querySelector<HTMLInputElement>('#level');
+const readout = document.querySelector<HTMLOutputElement>('#levelValue');
+if (!level || !readout) throw new Error('Missing mip selector');
+const update = (): void => {
+    const value = level.valueAsNumber;
+    materialBlock.set('u_level', value);
+    readout.value = value.toFixed(1);
 };
+level.addEventListener('input', update);
+onDispose(() => {
+    level.removeEventListener('input', update);
+});
+update();
 mesh.on('beforeRender', () => {
     camera.getModelProjectionMatrix(mesh, modelViewProjection);
     modelBlock.set('u_modelViewProjectionMatrix', modelViewProjection.elements);
 });
 
-container.addChild(mesh);
-stage.addChild(container);
+stage.addChild(mesh);

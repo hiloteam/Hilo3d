@@ -3,6 +3,7 @@ import { createMagicPlumeMaterial } from './pianoMagicShader';
 
 const TAU = Math.PI * 2;
 const PARTICLE_CAPACITY = 3840;
+const MOTE_COUNT = 160;
 const MIDI_CAPACITY = 128;
 const LIGHT_COUNT = 4;
 const MAX_EMISSION_RATE = 1180;
@@ -87,7 +88,12 @@ function createMask(style: 'dust' | 'wisp' | 'core'): H.Texture<Uint8Array> {
                     Math.cos(v * 17 - u * 8) * 0.13;
                 opacity = taper * folds * grain * edge;
             } else {
-                opacity = Math.exp(-radius * radius * 20) * edge;
+                const rays = Math.exp(-Math.min(Math.abs(u), Math.abs(v)) * 49 - radius * 3.8);
+                opacity =
+                    (Math.exp(-radius * radius * 96) +
+                        rays * 1.4 +
+                        0.06 * Math.exp(-radius * radius * 6)) *
+                    edge;
             }
             const value = Math.round(Math.max(0, Math.min(1, opacity)) * 255);
             const offset = (y * size + x) * 4;
@@ -186,9 +192,19 @@ export function createPianoMagicEffects(
     const dustMask = createMask('dust');
     const wispMask = createMask('wisp');
     const coreMask = createMask('core');
-    const dust = createBatch(root, maskedMaterial(dustMask), 'piano-fine-cyan-light-dust');
+    const dust = createBatch(
+        root,
+        maskedMaterial(dustMask),
+        'piano-fine-cyan-light-dust',
+        PARTICLE_CAPACITY + MOTE_COUNT
+    );
     const wisps = createBatch(root, maskedMaterial(wispMask), 'piano-dark-blue-fluid-wisps');
-    const cores = createBatch(root, maskedMaterial(coreMask), 'piano-cold-white-light-glints');
+    const cores = createBatch(
+        root,
+        maskedMaterial(coreMask),
+        'piano-cold-white-light-glints',
+        PARTICLE_CAPACITY + MOTE_COUNT
+    );
     const plumeShader = createMagicPlumeMaterial();
     const plumes = createBatch(
         root,
@@ -255,6 +271,32 @@ export function createPianoMagicEffects(
         return (randomState >>> 0) / 4294967296;
     }
 
+    // Warm motes have their own world positions but share the existing dust and
+    // glint draws. Keep these slots outside the rotating note particle pool.
+    const motes = Array.from({ length: MOTE_COUNT }, () => ({
+        x: random() * 22 - 10,
+        y: random() ** 1.8 * 6.8 - 0.45,
+        z: random() * 11 - 6,
+        phase: random() * TAU,
+        radius: 0.032 + random() ** 2 * 0.065
+    }));
+    function driftMotes(seconds: number, energy: number): void {
+        let index = PARTICLE_CAPACITY;
+        for (const mote of motes) {
+            const phase = seconds * 0.52 + mote.phase;
+            const x = mote.x + Math.cos(phase) * 0.32;
+            const y = mote.y + Math.sin(phase * 1.3) * 0.28;
+            const pulse = (0.5 + 0.5 * Math.sin(phase * 2.35 + mote.z)) ** 3;
+            const size = mote.radius * (1 + 0.35 * pulse);
+            const opacity = (0.12 + pulse * 0.75) * (0.67 + energy * 0.44);
+            billboard(dust, index, x, y, mote.z, size * 1.8, size * 1.8, 0);
+            writeColor(dust, index, 1.4, 0.51, 0.11, opacity * 0.42);
+            billboard(cores, index, x, y, mote.z, size, size * 1.32, 0.19);
+            writeColor(cores, index, 3.6, 2.25, 0.93, opacity);
+            index++;
+        }
+    }
+
     function emit(emitter: Emitter, count: number, attack: boolean): void {
         for (let index = 0; index < count; index++) {
             const particle = particles[cursor];
@@ -275,7 +317,7 @@ export function createPianoMagicEffects(
             particle.phase = phase;
             particle.twist = 1.4 + random() * 2.2;
             particle.spread = 0.035 + random() ** 1.5 * 0.25;
-            particle.size = 0.018 + random() ** 2.5 * 0.032;
+            particle.size = 0.017 + random() ** 2.5 * 0.037;
             particle.brightness =
                 (0.26 + random() ** 1.4 * 0.74) * (0.65 + emitter.velocity * 0.35);
             particle.tint = random();
@@ -383,6 +425,7 @@ export function createPianoMagicEffects(
         // Controls set the camera quaternion before Stage refreshes the world matrix.
         right.set(1, 0, 0).transformQuat(camera.quaternion);
         up.set(0, 1, 0).transformQuat(camera.quaternion);
+        driftMotes(seconds, musicalEnergy);
         const horizontalLength = Math.hypot(right.x, right.z);
         const sideX = right.x / Math.max(0.001, horizontalLength);
         const sideZ = right.z / Math.max(0.001, horizontalLength);
@@ -482,9 +525,16 @@ export function createPianoMagicEffects(
                 turn * 0.7
             );
             writeColor(wisps, index, 0.008, 0.28 + particle.tint * 0.16, 1.05, fade * 0.065);
-            const glintSize = 0.048 + size * 1.15;
-            billboard(cores, index, x, y, z, glintSize, glintSize, turn);
-            writeColor(cores, index, 1.65, 2.8, 3.4, fade * shimmer * particle.glint);
+            if (particle.glint > 0) {
+                const glintSize = 0.091 + size * 1.7;
+                const sparkle = fade * shimmer * particle.glint;
+                billboard(cores, index, x, y, z, glintSize, glintSize * 1.35, turn * 0.16);
+                if (particle.tint > 0.65) writeColor(cores, index, 4, 2.5, 1.3, sparkle);
+                else writeColor(cores, index, 2.1, 3.8, 5.4, sparkle);
+            } else {
+                // A recycled slot may have belonged to a glint on its previous note.
+                cores.positions.fill(0, index * 12, index * 12 + 12);
+            }
         }
         for (const batch of batches) {
             batch.vertices.isDirty = true;

@@ -6,14 +6,14 @@ availability. See [version boundaries](./VERSIONS.md) and the
 
 ## Interactive piano showcase
 
-[NOCTURNE — 魔法钢琴](../examples/audio_piano.html) presents the audio addon as a playable graphite
-piano in a black room. Each played key releases its own blue bioluminescent plume: fine light dust,
-sparse bright glints and flowing wisps rise above the keyboard while their light reveals the
-instrument. Quiet moments retain a faint silhouette. Play with pointer or keyboard input, or start
-the supplied _Call of Silence_ arrangement to hear spatial piano voices through a stereo convolution
-chamber. Held keys sustain their plumes, which fade into darkness after release. The stage has no
-luminous floor rings. Sound starts only after a user gesture; the scene supports both WebGL 2 and
-WebGPU.
+[NOCTURNE — 魔法钢琴](../examples/audio_piano.html) presents the audio addon as a playable grand
+piano above a moonlit lake. The lacquered case, brass binding, strings and star inlay follow the
+piano as the camera orbits. Each played key sends blue filaments, glints and fine dust upward. The
+arc of the musical staff and the light on the water respond to the performance. Play with pointer or
+keyboard input, or start the supplied _Call of Silence_ arrangement to hear spatial piano voices
+through a stereo convolution chamber. Held keys sustain their plumes, which fade back to the quiet
+night after release. The stage has no luminous floor rings. Sound starts only after a user gesture;
+the scene supports both WebGL 2 and WebGPU.
 
 ![NOCTURNE playing Call of Silence with key-local blue light and rising star dust](./assets/audio-piano/performance.png)
 
@@ -27,19 +27,26 @@ The visual reference is He Tongxue's physical magic piano, available on
 between individual keys and rising blue light using procedural scene geometry and shaders; it does
 not bundle images or footage from the reference.
 
-The plumes use animated procedural GLSL, with no background image. Both backends consume the same
+The sky, mountain silhouettes, water and plumes use procedural GLSL. Both backends consume the same
 GLSL ES 3.00 source; WebGPU artifacts follow engine preprocessing and Naga translation. These are
 artistic scene effects and do not enable the renderer's froxel volumetric-lighting feature. The
-effects control can disable the plumes while leaving the piano playable; the reduced-motion
-preference slows or stops decorative movement.
+effects control can disable the landscape, note lights and particles while leaving the piano
+playable. Reduced motion stops the sky drift and decorative oscillations.
+
+The [night sky](../examples/shared/pianoNebula.ts) uses a single full-screen draw. Its 16-byte
+`PianoNebulaBlock` stores time in seconds, smoothed note energy, horizontal focus and viewport
+aspect. The focus follows the velocity-weighted center of the held keys projected through the
+camera. The lake uses procedural ripples for the moonlight and musical glow. The star pattern on the
+lid is drawn once into a local texture and sampled through the PBR emission slot.
 
 The example-owned [`PianoMagicPlumeBlock`](../examples/shared/pianoMagicShader.ts) has a fixed
 registered binding name and a 16-byte std140 layout: `vec4 u_flow` at byte offset 0 stores elapsed
 seconds in its first component, with the other components reserved. A reused `Float32Array` supplies
 the once-per-frame update; `UniformBuffer.set()` advances revisions only when bytes change. Vertex
 colors carry each plume's seed, intensity, normalized head height and key velocity. Two three-octave
-noise fields curl the blue bodies and overlapping translucent folds. Procedural UVs rise from key to
-tip and do not sample managed images or render attachments.
+noise fields curl the blue bodies and overlapping translucent folds. Two narrow filaments follow
+those folds. Procedural UVs rise from key to tip and do not sample managed images or render
+attachments. The ambient motes occupy separate slots in the existing dust and glint batches.
 
 The [plume tests](../examples/shared/pianoMagicShader.test.ts) check the block ABI, Naga translation
 and real WebGL 2/WebGPU pixels. The browser showcase tests compare idle, held-chord and

@@ -1,0 +1,682 @@
+.section {
+    padding-block: clamp(64px, 6vw, 110px);
+}
+.section + .section {
+    border-top: 1px solid var(--line);
+}
+#examples {
+    padding-top: clamp(36px, 3.2vw, 60px);
+}
+.section-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    margin-bottom: clamp(22px, 2vw, 36px);
+}
+.section-heading h2 {
+    display: flex;
+    gap: 0.44em;
+    align-items: center;
+}
+.section-heading h2::before {
+    height: 0.57em;
+    width: 0.67em;
+}
+h2 {
+    font-size: clamp(32px, 2.75vw, 52px);
+    font-weight: 590;
+    letter-spacing: -0.05em;
+    line-height: 1.2;
+    text-wrap: balance;
+}
+h3 {
+    font-size: clamp(21px, 1.8vw, 32px);
+    font-weight: 560;
+    letter-spacing: -0.037em;
+}
+:is(h2, h3):lang(zh) {
+    letter-spacing: 0.005em;
+}
+.grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--gap);
+}
+.example,
+.product {
+    position: relative;
+    isolation: isolate;
+    border-radius: var(--radius);
+    overflow: hidden;
+    padding: clamp(19px, 1.8vw, 32px);
+    background: var(--surface);
+}
+.example::after,
+.product::after {
+    position: absolute;
+    content: '';
+    border-radius: inherit;
+    border: 1px solid #ffffff24;
+    inset: 0;
+    pointer-events: none;
+    transition: border-color 0.35s;
+}
+.grid a:is(:hover, :focus-visible)::after {
+    border-color: #ffffff75;
+}
+.example {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    aspect-ratio: 1.3;
+    text-shadow: 0 1px 8px #0009;
+}
+.frame,
+.frame::after {
+    position: absolute;
+    inset: 0;
+}
+.frame {
+    z-index: -1;
+}
+.frame::after {
+    content: '';
+    background: linear-gradient(0deg, #06080ff7, rgba(6, 8, 15, 0.66) 20%, transparent 55%);
+}
+.frame img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: transform 0.6s cubic-bezier(0.18, 0.74, 0.2, 1);
+}
+.example:is(:hover, :focus-visible) img {
+    transform: scale(1.065);
+}
+.play {
+    position: absolute;
+    right: 20px;
+    top: 20px;
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    background: #06080c69;
+    border: 1px solid #ffffff52;
+    border-radius: 50%;
+    backdrop-filter: blur(8px);
+    transition:
+        color 0.2s,
+        background-color 0.2s;
+}
+.example:is(:hover, :focus-visible) .play {
+    color: var(--page);
+    background: var(--accent);
+}
+.example h3 {
+    margin-bottom: 6px;
+}
+.example p,
+.product p,
+.installer p {
+    font-size: clamp(13px, 1vw, 16px);
+    color: #ced0db;
+    line-height: 1.55;
+}
+
+/* Keep scroll motion on the viewport timeline instead of starting another ticker. */
+@media (prefers-reduced-motion: no-preference) {
+    @supports (animation-timeline: view()) {
+        @keyframes enter-section {
+            from {
+                translate: 0 22px;
+                opacity: 0.6;
+            }
+        }
+        .grid > a,
+        .split > .copy,
+        .studio figure,
+        .feature-heading {
+            animation: enter-section linear both;
+            animation-timeline: view();
+            animation-range: entry 0% entry 32%;
+        }
+    }
+}
+
+.copy h2 {
+    font-size: clamp(38px, 3.8vw, 68px);
+    margin-block: 20px;
+    line-height: 1.12;
+}
+.copy p:not(.eyebrow),
+.feature-heading p:not(.eyebrow),
+.features p {
+    color: #babfcd;
+    line-height: 1.75;
+    font-size: clamp(15px, 1.13vw, 18px);
+    text-wrap: pretty;
+}
+
+.studio {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    background:
+        radial-gradient(
+            ellipse 44% 79% at 75% 46%,
+            color-mix(in srgb, var(--deep) 30%, transparent),
+            transparent
+        ),
+        linear-gradient(107deg, #0c1019 0%, #10121c 74%, #141520);
+    border-block: 1px solid var(--line);
+}
+.studio::before,
+.studio::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+}
+.studio::before {
+    background-image: radial-gradient(#abb5cc42 1px, transparent 1px);
+    background-size: 22px 22px;
+    mask-image: linear-gradient(80deg, transparent 5%, #000 70%);
+}
+.studio::after {
+    background: linear-gradient(110deg, transparent 7%, var(--accent), var(--highlight));
+    mask: url('../media/wave.svg') center/100% 100% no-repeat;
+    opacity: 0.55;
+}
+.studio .section {
+    display: grid;
+    grid-template-columns: 4fr 7.6fr;
+    gap: 7%;
+    align-items: center;
+}
+.studio .button {
+    margin-top: 32px;
+}
+.studio figure {
+    margin: 0;
+}
+.studio figure a:has(img) {
+    display: block;
+    transition: transform 0.6s cubic-bezier(0.15, 0.75, 0.18, 1);
+    transform: perspective(1600px) rotateY(-7deg) rotateX(3deg) rotateZ(-1deg);
+}
+.studio figure a:has(img):is(:hover, :focus-visible) {
+    transform: perspective(1600px) scale(1.02);
+}
+.studio img {
+    width: 100%;
+    border-radius: 12px;
+    border: 1px solid #ffffff42;
+    box-shadow:
+        0 32px 70px #0008,
+        0 0 0 6px #ffffff0a,
+        0 -20px 100px color-mix(in srgb, var(--deep) 10%, transparent);
+}
+.studio figcaption {
+    margin-top: 28px;
+    text-align: right;
+    font-size: 11px;
+    color: var(--muted);
+}
+.studio figcaption a {
+    text-decoration: underline;
+}
+
+.product {
+    --tint: #e782cb;
+    display: flex;
+    width: 100%;
+    min-width: 0;
+    align-items: center;
+    min-height: 185px;
+    aspect-ratio: 1.75;
+    background:
+        radial-gradient(
+            ellipse 70% 130% at 88% 66%,
+            color-mix(in srgb, var(--tint) 46%, transparent),
+            transparent 85%
+        ),
+        linear-gradient(125deg, #11131c, color-mix(in srgb, var(--tint) 12%, #0c0c15));
+}
+.product:nth-child(2) {
+    --tint: #48df9c;
+}
+.product:nth-child(3) {
+    --tint: #539aff;
+}
+.product::before {
+    content: '';
+    position: absolute;
+    inset: -30% -10% -30% 20%;
+    background: repeating-radial-gradient(
+        ellipse 55% 28%,
+        transparent 0 23px,
+        color-mix(in srgb, var(--tint) 25%, transparent) 24px,
+        transparent 25px 38px
+    );
+    transform: rotate(-57deg);
+    mask-image: linear-gradient(to top, black, transparent 98%);
+    pointer-events: none;
+    z-index: -1;
+}
+.product img {
+    position: absolute;
+    z-index: -1;
+    top: 12%;
+    right: 4%;
+    width: 36%;
+    border: 4px solid #0c0c12;
+    border-radius: 15% / 7.5%;
+    box-shadow:
+        0 0 0 1px #a9aab6,
+        4px 0 0 #191922,
+        -10px 20px 34px #0009;
+    transform: rotate(11deg);
+    transition: transform 0.5s cubic-bezier(0.15, 0.75, 0.18, 1);
+}
+.product:is(:hover, :focus-visible) img {
+    transform: translateY(-5%) rotate(5deg);
+}
+.product div {
+    max-width: 64%;
+}
+.product p {
+    margin-top: 6px;
+    color: #c6c8d3;
+}
+.product .text-link {
+    margin-top: clamp(20px, 2.5vw, 44px);
+    font-size: 13px;
+    white-space: nowrap;
+    gap: 9px;
+}
+.product .text-link svg {
+    color: var(--tint);
+    padding: 6px;
+    box-sizing: content-box;
+    border: 1px solid #ffffff45;
+    border-radius: 50%;
+}
+.product:is(:hover, :focus-visible) .text-link svg {
+    background: var(--tint);
+    color: var(--page);
+}
+
+/* Use a light rim and two orbital curves, without an additional GPU scene. */
+.launch {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    display: grid;
+    justify-items: center;
+    gap: 25px;
+    padding-inline: var(--gutter);
+    padding-bottom: clamp(128px, 12vw, 218px);
+    text-align: center;
+    background:
+        radial-gradient(
+            ellipse 66% 72% at 50% 103%,
+            color-mix(in srgb, var(--deep) 30%, transparent),
+            transparent 75%
+        ),
+        #090b11;
+}
+.launch::before {
+    position: absolute;
+    content: '';
+    z-index: -1;
+    inset: 0;
+    background: url('../media/stars.svg') center;
+    mask-image: radial-gradient(ellipse 55% 85% at 50% 42%, transparent 20%, #000 95%);
+}
+.launch::after {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    background: radial-gradient(
+        ellipse 71% 88% at 50% 179%,
+        #07080c 87%,
+        #100d12 92%,
+        color-mix(in srgb, var(--deep) 28%, #0f0d15) 98%,
+        var(--accent) 99.6%,
+        var(--highlight) 99.85%,
+        #fff 100%,
+        color-mix(in srgb, var(--deep) 60%, transparent) 100.3%,
+        transparent 102.7%,
+        transparent 111%,
+        #ffffff24 111.15%,
+        transparent 111.35%,
+        transparent 118%,
+        #ffffff18 118.15%,
+        transparent 118.35%
+    );
+    mask-image: linear-gradient(90deg, #0003, #000 40% 60%, #0003);
+}
+.launch .eyebrow {
+    justify-content: center;
+}
+.launch .copy {
+    max-width: 850px;
+}
+.launch .copy h2 {
+    font-size: clamp(42px, 4.35vw, 80px);
+    margin-bottom: 16px;
+}
+.launch .copy p:not(.eyebrow) {
+    max-width: 570px;
+    margin-inline: auto;
+}
+.launch .actions {
+    justify-content: center;
+    gap: 28px;
+}
+.installer {
+    width: min(510px, 100%);
+    min-width: 0;
+}
+.command {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 12px 8px 22px;
+    background: #0d0f17eb;
+    border: 1px solid #ffffff35;
+    border-radius: 10px;
+    text-align: left;
+}
+.command code {
+    font: 500 clamp(14px, 1.15vw, 18px)/1.6 var(--mono);
+    overflow-wrap: anywhere;
+    user-select: all;
+}
+.command code::before {
+    content: '$ ';
+    color: var(--accent);
+}
+.copy-command {
+    width: 42px;
+    height: 42px;
+    flex-shrink: 0;
+    border-radius: 6px;
+}
+.copy-command:hover {
+    background-color: #ffffff12;
+}
+.installer p {
+    margin-top: 10px;
+    font-size: 13px;
+    color: var(--muted);
+}
+.footer {
+    border-top: 1px solid var(--line);
+    background: #07080b;
+}
+.footer .shell,
+.footer nav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--gap);
+    flex-wrap: wrap;
+}
+.footer .shell {
+    padding-block: 38px;
+}
+.footer nav {
+    font-size: 13px;
+    font-weight: 450;
+    color: var(--muted);
+}
+.footer nav a:hover {
+    color: white;
+}
+.top-link svg {
+    transform: rotate(-90deg);
+}
+body:has(.viewer[open]) {
+    overflow: hidden;
+}
+
+.viewer {
+    width: fit-content;
+    max-width: 94vw;
+    max-height: 96dvh;
+    background: transparent;
+    color: white;
+    padding: 0;
+    border: none;
+}
+
+.viewer::backdrop {
+    background: #050506f2;
+}
+
+.viewer > div {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    padding: 6px;
+    margin-bottom: 8px;
+}
+
+.viewer h2 {
+    margin-right: auto;
+    font-size: 17px;
+    letter-spacing: normal;
+}
+
+.video-fallback {
+    display: block;
+    padding: 14px;
+    text-decoration: underline;
+}
+
+.viewer video {
+    display: block;
+    max-width: 100%;
+    max-height: calc(96dvh - 72px);
+    object-fit: contain;
+    border-radius: 6px;
+}
+
+@media (max-width: 1100px) {
+    .example {
+        aspect-ratio: 1.05;
+    }
+    .play {
+        top: 14px;
+        right: 14px;
+        width: 34px;
+        height: 34px;
+        font-size: 14px;
+    }
+    .product {
+        aspect-ratio: 1.48;
+    }
+    .product h3 {
+        font-size: 19px;
+    }
+    .product .text-link {
+        margin-top: 20px;
+    }
+    .product img {
+        width: 39%;
+        top: 19%;
+        right: 0;
+    }
+    .studio .section {
+        gap: 5%;
+        grid-template-columns: 4fr 6fr;
+    }
+}
+@media (max-width: 940px) {
+    .grid > a {
+        padding: 16px;
+    }
+    .grid h3 {
+        font-size: 18px;
+    }
+    .example {
+        aspect-ratio: 0.92;
+    }
+    .frame::after {
+        background: linear-gradient(0deg, #06080ff7, rgba(6, 8, 15, 0.72) 27%, transparent 66%);
+    }
+    .example p,
+    .product p {
+        font-size: 12px;
+    }
+    .product {
+        aspect-ratio: 1.3;
+    }
+    .product .text-link {
+        gap: 6px;
+        font-size: 12px;
+    }
+    .product img {
+        width: 43%;
+        top: 23%;
+        right: -5%;
+    }
+    .footer nav {
+        order: 3;
+        width: 100%;
+        justify-content: flex-start;
+        gap: 20px;
+    }
+}
+@media (max-width: 800px) {
+    .studio .section {
+        grid-template-columns: 1fr;
+        gap: 44px;
+    }
+    .studio .copy {
+        max-width: 570px;
+    }
+    .studio figure a:has(img) {
+        transform: none;
+    }
+    .studio::after {
+        inset: 40% -20% -15%;
+    }
+}
+@media (max-width: 700px) {
+    .section {
+        padding-block: 46px;
+    }
+    .section-heading {
+        gap: 10px;
+        flex-wrap: wrap;
+    }
+    .section-heading h2 {
+        font-size: clamp(21px, 5.5vw, 30px);
+    }
+    .section-heading .text-link {
+        font-size: 12px;
+        gap: 5px;
+    }
+    .grid {
+        grid-template-columns: 1fr;
+    }
+    .grid > a {
+        padding: 22px;
+    }
+    .grid h3 {
+        font-size: 22px;
+    }
+    .grid p {
+        font-size: 14px;
+    }
+    .example {
+        aspect-ratio: 1.45;
+    }
+    .example p {
+        font-size: 13px;
+    }
+    .play {
+        right: 18px;
+        top: 18px;
+    }
+    .product {
+        aspect-ratio: 2;
+        min-height: 170px;
+    }
+    .product img {
+        width: 34%;
+        max-width: 185px;
+        top: 12%;
+        right: 5%;
+    }
+    .copy h2 {
+        font-size: 36px;
+    }
+    .copy .eyebrow {
+        font-size: 12px;
+    }
+    .studio figcaption {
+        font-size: 10px;
+        margin-top: 16px;
+    }
+    .launch {
+        padding-bottom: 114px;
+        gap: 22px;
+    }
+    .launch .copy h2 {
+        font-size: clamp(34px, 8.8vw, 48px);
+        max-width: 14ch;
+        margin-inline: auto;
+    }
+    .launch .actions {
+        gap: 20px;
+    }
+    .launch::after {
+        background-size: 160% 100%;
+        background-position: center;
+    }
+    .command {
+        padding: 8px 6px 8px 14px;
+    }
+    .command code {
+        font-size: clamp(12px, 3.2vw, 15px);
+    }
+    .installer p {
+        font-size: 12px;
+    }
+}
+@media (max-width: 400px) {
+    #examples .section-heading h2::before {
+        display: none;
+    }
+    .grid > a {
+        padding: 18px;
+    }
+    .grid h3 {
+        font-size: 20px;
+    }
+    .product p {
+        font-size: 13px;
+    }
+    .command code::before {
+        content: '';
+    }
+    .command {
+        padding-inline: 10px 4px;
+    }
+    .command code {
+        font-size: clamp(10.5px, 3.3vw, 12px);
+    }
+    .copy-command {
+        width: 34px;
+    }
+    .launch .actions {
+        gap: 12px;
+    }
+}

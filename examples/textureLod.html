@@ -9,6 +9,17 @@
     <body>
         <div id="container"></div>
 
+        <div class="demoControls">
+            <label
+                >Mip level<input
+                    id="level"
+                    type="range"
+                    min="0"
+                    max="10"
+                    step="0.1"
+                    value="0" /></label
+            ><output id="levelValue" for="level">0.0</output>
+        </div>
         <script type="module" src="./textureLod.ts"></script>
     </body>
 </html>

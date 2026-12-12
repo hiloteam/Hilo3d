@@ -1,0 +1,11 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "composite": true,
+    "noEmit": true,
+    "tsBuildInfoFile": "../.cache/tsconfig.website.tsbuildinfo",
+    "types": ["vite/client"]
+  },
+  "include": ["**/*.ts"],
+  "references": [{ "path": "../tsconfig.lib.json" }]
+}

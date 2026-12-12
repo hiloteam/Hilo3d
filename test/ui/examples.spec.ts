@@ -2,9 +2,14 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { PNG } from 'pngjs';
 import { captureStableFrame } from './stable-capture';
 import type { TestFrameControl } from '../../examples/shared/test-frame-control';
-import { createExampleCatalog, type ExampleCatalogEntry } from '../../examples/shared/catalog';
+import {
+    createExampleCatalog,
+    HIGHLIGHT_IDS,
+    type ExampleCatalogEntry
+} from '../../examples/shared/catalog';
 import {
     completionContractForExample,
+    EXAMPLE_BACKENDS,
     exampleCases,
     examplePaths,
     exampleRequestUrl,
@@ -806,12 +811,17 @@ async function expectVisibleCanvasPresentations(
     examplePath: string,
     backend: ExampleBackend
 ): Promise<void> {
-    if (examplePath === 'audio_piano.html') {
-        // Keep production resolution while yielding the continuously animated showcase's ticker
-        // for its compositor capture. The shared helper waits for real submission completion.
+    if (
+        examplePath === 'audio_piano.html' ||
+        examplePath === 'quickStart.html' ||
+        examplePath === 'pointLight.html' ||
+        examplePath === 'shadow.html'
+    ) {
+        // Fence the full-resolution scene before capture. HUD text must not let a
+        // blank canvas pass the non-uniform pixel check.
         const png = await captureStableFrame(page, backend, {
             frames: 2,
-            style: '.pianoOverlay { visibility: hidden !important; }'
+            style: '.pianoOverlay, .hilo3dStats, .demoControls { visibility: hidden !important; }'
         });
         expect(
             canvasPresentationsAreVisible([inspectCompositorPng(png, page.url())]),
@@ -974,10 +984,41 @@ test('PBR showcase controls remain usable at phone width', async ({ page }) => {
     expect(assetSwitcherLayout.visibleButtons).toBe(7);
 });
 
+// Keep the actual gallery, images and iframe navigation. For destinations where only
+// the URL matters, avoid competing with an unrelated render loop on SwiftShader.
+// The catalog-scenes gate renders the unmodified gallery and each standalone page.
+async function useNavigationDocuments(page: Page, paths: readonly string[]): Promise<void> {
+    const destinations = new Set(paths.map(path => `/examples/${path}`));
+    await page.route(
+        url => destinations.has(url.pathname),
+        route => {
+            const request = route.request();
+            if (
+                !request.isNavigationRequest() ||
+                request.frame().parentFrame() !== page.mainFrame()
+            ) {
+                return route.continue();
+            }
+            return route.fulfill({
+                contentType: 'text/html',
+                body: '<!doctype html><title>Gallery navigation fixture</title>'
+            });
+        }
+    );
+}
+
 for (const backend of ['webgl2', 'webgpu'] as const) {
     test(`example gallery discovers every ${backend} page @${backend}`, async ({ page }) => {
         test.setTimeout(60_000);
-        await page.goto(`/examples/list.html?backend=${backend}`, { waitUntil: 'networkidle' });
+        const fallbackPath = backend === 'webgl2' ? 'compute_gpu_driven.html' : 'webxr.html';
+        // Geometry Primitives still creates a real Stage for the iframe backend assertion.
+        await useNavigationDocuments(page, [
+            'quickStart.html',
+            'glTFViewer/index.html',
+            fallbackPath
+        ]);
+        await page.setViewportSize({ width: 1024, height: 640 });
+        await page.goto(`/examples/list.html?backend=${backend}`);
         const expected = createExampleCatalog(examplePaths);
         const expectedHighlights = expected.filter(entry => entry.featured);
         const navigationItems = page.locator('#exampleNavigation .exampleButton');
@@ -1028,8 +1069,19 @@ for (const backend of ['webgl2', 'webgpu'] as const) {
 
         await page.locator('#exampleSearch').fill('Geometry Primitives');
         await expect(navigationItems).toHaveCount(1);
-        await page.locator('[data-example-path="geometry_primitives.html"]').click();
-        await expect(page.frameLocator('#exampleFrame').locator('.hilo3dStats')).toContainText(
+        // The gallery replaces the entire iframe on selection. Wait for the new
+        // document to commit before inspecting the renderer inside that frame.
+        const [geometryFrame] = await Promise.all([
+            page.waitForEvent(
+                'framenavigated',
+                frame =>
+                    frame.parentFrame() === page.mainFrame() &&
+                    new URL(frame.url()).pathname === '/examples/geometry_primitives.html'
+            ),
+            page.locator('[data-example-path="geometry_primitives.html"]').click()
+        ]);
+        await geometryFrame.waitForLoadState('load');
+        await expect(geometryFrame.locator('.hilo3dStats')).toContainText(
             `renderBackend: ${backend === 'webgl2' ? 'WebGL 2' : 'WebGPU'}`
         );
 
@@ -1053,15 +1105,8 @@ for (const backend of ['webgl2', 'webgpu'] as const) {
         expect(quickStartUrl.searchParams.has('url')).toBe(false);
 
         await page.locator('#exampleSearch').fill('');
-        const fallbackPath = backend === 'webgl2' ? 'compute_gpu_driven.html' : 'webxr.html';
         const fallbackBackend = backend === 'webgl2' ? 'webgpu' : 'webgl2';
         const fallbackLabel = backend === 'webgl2' ? 'WebGPU only' : 'WebGL 2 only';
-        await page.route(`**/${fallbackPath}*`, route =>
-            route.fulfill({
-                contentType: 'text/html',
-                body: '<!doctype html><title>Single-backend example</title>'
-            })
-        );
         await page.locator(`[data-example-path="${fallbackPath}"]`).click();
         await expect(page.locator('#currentBackend')).toHaveText(fallbackLabel);
         await expect(page.locator('#currentBackend')).toHaveAttribute('data-fallback', 'true');
@@ -1098,15 +1143,7 @@ for (const backend of ['webgl2', 'webgpu'] as const) {
         const highlights = catalog.filter(entry => entry.featured);
         const twoDimensional = catalog.filter(entry => entry.category === '2d');
         const highlightedTwoDimensional = twoDimensional.filter(entry => entry.featured);
-        // This test exercises the gallery's DOM/URL state, including an opposite-backend switch.
-        // Keep that switch out of native GPU work in the hosted WebGL2 lane. Actual iframe draws
-        // and backend health remain covered by the gallery integration and page release gates.
-        await page.route('**/quickStart.html*', route =>
-            route.fulfill({
-                contentType: 'text/html',
-                body: '<!doctype html><title>Gallery navigation fixture</title>'
-            })
-        );
+        await useNavigationDocuments(page, ['quickStart.html']);
         await page.goto(`list.html?backend=${backend}`);
         const topics = page.locator('#categorySelect');
         const results = page.locator('.exampleButton');
@@ -1184,6 +1221,7 @@ test('gallery restores history, tolerates malformed hashes and opens mobile sear
 }) => {
     const errors: string[] = [];
     page.on('pageerror', error => errors.push(error.message));
+    await useNavigationDocuments(page, ['quickStart.html', 'geometry_primitives.html']);
     await page.goto('list.html?backend=webgl2#%invalid');
     await expect(page.locator('#currentTitle')).toHaveText('Quick Start');
     await page.locator('#allMode').click();
@@ -1223,6 +1261,61 @@ test('gallery restores history, tolerates malformed hashes and opens mobile sear
         }
     }
     expect(errors).toEqual([]);
+});
+
+test('gallery previews and player follow the filtered collection @webgl2', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 880 });
+    const scenes = createExampleCatalog(examplePaths).filter(
+        entry => entry.featured && entry.category === 'geometry'
+    );
+    await useNavigationDocuments(page, ['quickStart.html', ...scenes.map(scene => scene.path)]);
+    await page.goto('list.html?backend=webgl2');
+    const thumbnail = page.locator('.exampleButton[aria-current] img');
+    await expect
+        .poll(() => thumbnail.evaluate((image: HTMLImageElement) => image.naturalWidth))
+        .toBeGreaterThan(0);
+    const previewPaths = await page
+        .locator('#suggestions img')
+        .evaluateAll(images => images.map(image => image.getAttribute('src')));
+    expect(previewPaths).toEqual(
+        HIGHLIGHT_IDS.filter(id => id !== 'quickStart').map(
+            id => `./previews/${id.replaceAll('/', '-')}.webp`
+        )
+    );
+    await page.locator('#categorySelect').selectOption('geometry');
+    const first = scenes[0];
+    const last = scenes.at(-1);
+    if (!first || !last) throw new Error('Missing featured geometry scenes');
+    const picks = page.locator('#suggestions button');
+    await expect(picks).toHaveCount(scenes.length);
+    await picks.first().click();
+    await expect(page.locator('#currentTitle')).toHaveText(first.title);
+    await expect(page.locator('.picks')).toBeHidden();
+    await page.locator('#previous').click();
+    await expect(page.locator('#currentTitle')).toHaveText(last.title);
+    await page.locator('#next').click();
+    await expect(page.locator('#currentTitle')).toHaveText(first.title);
+    await page.locator('#expand').click();
+    await expect(page.locator('#gallerySidebar')).toBeHidden();
+    await expect(page.locator('iframe')).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#gallerySidebar')).toBeVisible();
+    await expect(page.locator('#expand')).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('gallery opens merged examples from old bookmarks @webgl2', async ({ page }) => {
+    await page.goto('list.html?backend=webgl2#spotLight');
+    const frame = page.frameLocator('#exampleFrame');
+    await expect(page).toHaveURL(/#shadow$/u);
+    const lighting = frame.locator('#lighting');
+    await lighting.selectOption('sun');
+    await expect(frame.locator('#edge')).toBeDisabled();
+    await lighting.selectOption('spots');
+    await expect(frame.locator('#edge')).toBeEnabled();
+    await page.goto('list.html?backend=webgl2&model=BoomBox#loader/loader_progress');
+    await expect(page).toHaveURL(/#loader\/glTF_loader$/u);
+    await expect(frame.locator('#modelSelect')).toHaveValue('BoomBox');
+    await expect(frame.locator('#progress')).toHaveText('Ready');
 });
 
 test('gallery reports initialization failures and retries the same example @webgl2', async ({
@@ -1714,7 +1807,11 @@ test.describe('examples using the generic release gate', () => {
     // examples may use a dedicated gate with stronger example-specific output.
     test.describe.configure({ mode: 'parallel' });
 
-    for (const exampleCase of exampleCases) {
+    // Resource cleanup is an internal fixture. Retain the full page, graphics
+    // health and pixel assertions on both backends outside the public catalog.
+    const resourceFixture = 'resourceManagerTest.html';
+    const fixtures = EXAMPLE_BACKENDS.map(backend => ({ path: resourceFixture, backend }));
+    for (const exampleCase of [...exampleCases, ...fixtures]) {
         const { path: examplePath, backend } = exampleCase;
         if (exampleUsesDedicatedReleaseTest(examplePath)) continue;
         test(`${examplePath} renders through ${backend} @${backend}`, async ({ page }) => {
@@ -1789,7 +1886,12 @@ test.describe('examples using the generic release gate', () => {
                           );
                       })
                     : null,
-                page.goto(exampleRequestUrl(examplePath, backend), { waitUntil: 'load' })
+                page.goto(
+                    examplePath === resourceFixture
+                        ? `/test/ui/fixtures/${resourceFixture}?backend=${backend}`
+                        : exampleRequestUrl(examplePath, backend),
+                    { waitUntil: 'load' }
+                )
             ]);
             if (readyResponse) {
                 expect(readyResponse.ok()).toBe(true);
@@ -1804,7 +1906,9 @@ test.describe('examples using the generic release gate', () => {
             }
             await assertCompletionContract(
                 page,
-                completionContractForExample(examplePath),
+                examplePath === resourceFixture
+                    ? 'resource-diagnostics'
+                    : completionContractForExample(examplePath),
                 backend
             );
             if (exampleRequiresRendering(examplePath)) {

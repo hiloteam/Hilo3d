@@ -2,23 +2,29 @@
 <html lang="en">
     <head>
         <meta charset="UTF-8" />
-        <title>Hilo3d Live Canvas Texture</title>
+        <title>Dynamic Textures — Hilo3D</title>
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <link rel="stylesheet" type="text/css" href="./example.css" />
-        <style>
-            #interface-canvas {
-                position: absolute;
-                left: -10000px;
-                top: 0;
-                opacity: 0;
-                pointer-events: none;
-            }
-        </style>
     </head>
     <body>
         <div id="container"></div>
-        <canvas id="interface-canvas" width="375" height="667"></canvas>
-
+        <div class="demoControls">
+            <label>
+                Palette
+                <select id="palette">
+                    <option value="sunset">Sunset</option>
+                    <option value="glacier">Glacier</option>
+                </select>
+            </label>
+            <label>
+                Upload
+                <select id="upload">
+                    <option value="water">Water only</option>
+                    <option value="full">Full canvas</option>
+                </select>
+            </label>
+            <output id="area" for="upload">20%</output>
+        </div>
         <script type="module" src="./canvas_texture.ts"></script>
     </body>
 </html>

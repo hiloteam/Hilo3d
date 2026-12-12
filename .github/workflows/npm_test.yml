@@ -272,6 +272,9 @@ jobs:
       - name: Install Chromium for package browser validation
         run: npx playwright install --with-deps chromium
 
+      - name: Test the published homepage at root and project paths
+        run: npm run test:site
+
       - name: Test the built package
         run:
           npm run test:package:built && npm run test:addon-assets-package && npm run

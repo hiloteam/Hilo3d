@@ -69,6 +69,9 @@ export const EXAMPLE_QUERY_PARAMETERS: Readonly<
     'meshlet_strata.html': { test: '1' },
     'loader/glTF_loader.html': { model: 'BoomBox' },
     'audio_piano.html': { test: '1', quality: 'production' },
+    'quickStart.html': { test: '1' },
+    'pointLight.html': { test: '1' },
+    'shadow.html': { test: '1' },
     'gaussian_splatting.html': { test: '1' },
     'live2d.html': { test: '1' },
     'tidepost_harbor.html': { test: '1' },
@@ -93,8 +96,7 @@ export const EXAMPLE_COMPLETION_CONTRACTS: Readonly<
     Partial<Record<string, ExampleCompletionContract>>
 > = {
     'compressed_texture.html': 'compressed-textures',
-    'glTFViewer/index.html': 'gltf-viewer',
-    'resourceManagerTest.html': 'resource-diagnostics'
+    'glTFViewer/index.html': 'gltf-viewer'
 };
 
 const webgl2OnlyExamples = new Set<string>(WEBGL2_ONLY_EXAMPLE_PATHS);

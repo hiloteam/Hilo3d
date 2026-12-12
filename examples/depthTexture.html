@@ -5,10 +5,37 @@
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title>Depth Texture — Hilo3D</title>
         <link rel="stylesheet" type="text/css" href="./example.css" />
+        <style>
+            .legend {
+                position: fixed;
+                pointer-events: none;
+                font:
+                    500 clamp(10px, 1.2vw, 13px) system-ui,
+                    sans-serif;
+                letter-spacing: 0.05em;
+                color: #e1e7ff;
+                display: flex;
+                align-items: center;
+                gap: 12px;
+                left: 50%;
+                transform: translateX(-50%);
+                bottom: 3%;
+                padding: 8px 14px;
+                border-radius: 18px;
+                background: #070e20db;
+            }
+            .legend span {
+                width: min(190px, 35vw);
+                height: 5px;
+                border-radius: 5px;
+                background: linear-gradient(90deg, #ffe484, #fd3892 35%, #9050f6 68%, #20b5f6);
+            }
+        </style>
     </head>
     <body>
         <div id="container"></div>
 
+        <div class="legend" aria-label="Depth scale">Near <span></span> Far</div>
         <script type="module" src="./depthTexture.ts"></script>
     </body>
 </html>

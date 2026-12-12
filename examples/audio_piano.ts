@@ -23,6 +23,8 @@ const demo = element('demoToggle') as HTMLButtonElement;
 const sustainButton = element('sustainToggle') as HTMLButtonElement;
 const effectsButton = element('effectsToggle') as HTMLButtonElement;
 const status = element('audioState');
+const noteCounter = element('noteCount');
+const voiceCounter = element('voiceCount');
 const errorPanel = element('error');
 const keyboard = element('keyboard');
 const volumeInput = element('volumeControl') as HTMLInputElement;
@@ -82,27 +84,29 @@ function showError(error: unknown): void {
     errorPanel.textContent = error instanceof Error ? error.message : String(error);
 }
 function syncState(): void {
-    document.body.dataset['audioState'] = audio.state;
+    const data = document.body.dataset;
+    if (data['audioState'] !== audio.state) data['audioState'] = audio.state;
     const audioRunning = audio.state === 'running';
     if (displayedAudioRunning !== audioRunning) {
         displayedAudioRunning = audioRunning;
         enable.dataset['enabled'] = String(audioRunning);
-        enable.innerHTML = audioRunning
-            ? '<span aria-hidden="true">♪</span> 声音已开启 <span aria-hidden="true">✓</span>'
-            : '<span aria-hidden="true">♪</span> 开启声音 <span aria-hidden="true">↗</span>';
+        element('enableLabel').textContent = audioRunning ? '声音已开启' : '开启声音';
     }
-    document.body.dataset['performance'] =
-        held.size > 0 || visualUntil.size > 0 ? 'playing' : 'idle';
-    document.body.dataset['notes'] = String(noteCount);
-    document.body.dataset['effects'] = effects ? 'on' : 'off';
-    element('noteCount').textContent = String(noteCount);
-    element('voiceCount').textContent = String(audio.diagnostics?.realVoices ?? 0);
+    const performance = held.size > 0 || visualUntil.size > 0 ? 'playing' : 'idle';
+    const effectState = effects ? 'on' : 'off';
+    const notes = String(noteCount);
+    const voices = String(audio.diagnostics?.realVoices ?? 0);
+    if (data['performance'] !== performance) data['performance'] = performance;
+    if (data['effects'] !== effectState) data['effects'] = effectState;
+    if (data['notes'] !== notes) {
+        data['notes'] = notes;
+        noteCounter.textContent = notes;
+    }
+    if (voiceCounter.textContent !== voices) voiceCounter.textContent = voices;
     if (displayedDemoPlaying !== audio.demoPlaying) {
         displayedDemoPlaying = audio.demoPlaying;
         demo.setAttribute('aria-pressed', String(displayedDemoPlaying));
-        demo.innerHTML = displayedDemoPlaying
-            ? '<span aria-hidden="true">Ⅱ</span> 暂停演奏'
-            : '<span aria-hidden="true">▷</span> 自动演奏';
+        element('demoLabel').textContent = displayedDemoPlaying ? '停止演奏' : '自动演奏';
         if (!displayedDemoPlaying && !disposed && !suspended)
             status.textContent = '演奏已停止 · 可重新播放或自由弹奏';
     }
@@ -180,7 +184,7 @@ for (const midi of pianoNotes) {
     key.dataset['midi'] = String(midi);
     key.dataset['active'] = 'false';
     key.setAttribute('aria-label', noteName(midi));
-    if (!white) key.style.left = `calc(${String((whiteIndex / 22) * 100)}% - 1.45%)`;
+    if (!white) key.style.left = `${String((whiteIndex / 22) * 100)}%`;
     else whiteIndex++;
     key.innerHTML = `${midi % 12 === 0 ? `<small>${noteName(midi)}</small>` : ''}<span class="key-label">${labels.get(midi) ?? ''}</span>`;
     key.addEventListener(
@@ -240,7 +244,7 @@ enable.addEventListener(
             .resume()
             .then(() => {
                 if (isDisposed() || suspended) return;
-                status.textContent = '声音已开启 · 试着弹下第一个音符';
+                status.textContent = '试着弹下第一个音符';
                 syncState();
             })
             .catch(showError);
@@ -351,12 +355,23 @@ window.addEventListener(
     { signal: events.signal }
 );
 
+const portrait = matchMedia('(max-aspect-ratio: 1/1)');
+function pianoFieldOfView(): number {
+    const aspect = innerWidth / innerHeight;
+    // Reserve the keyboard area in short portrait layouts. On tablets the
+    // smaller vertical angle uses the extra width without clipping the lid.
+    const halfHeight = portrait.matches
+        ? Math.max(innerHeight < 730 ? 0.45 : 0.3, 0.211 / aspect)
+        : 0.384 * Math.max(1, 1.44 / aspect);
+    return (Math.atan(halfHeight) * 360) / Math.PI;
+}
+
 function resetView(): void {
     if (!stage || !controls) return;
-    const mobile = innerWidth < 760;
+    const portraitY = innerHeight < 730 ? 2.74 : 3.3;
     controls.setView(
-        new H.Vector3(mobile ? 9 : 7.6, mobile ? 8.5 : 6.4, mobile ? 19.8 : 13.8),
-        new H.Vector3(mobile ? 0.7 : -0.65, mobile ? 3.8 : 2.8, -0.4)
+        portrait.matches ? new H.Vector3(10.5, 8.5, 18.4) : new H.Vector3(7.9, 5.7, 11.1),
+        new H.Vector3(portrait.matches ? 0.2 : -1.95, portrait.matches ? portraitY : 2.12, -0.4)
     );
 }
 element('resetView').addEventListener('click', resetView, { signal: events.signal });
@@ -370,6 +385,14 @@ settingsToggle.addEventListener(
     'click',
     () => {
         setSettingsOpen(soundPanel.hidden === true);
+    },
+    { signal: events.signal }
+);
+element('closeSettings').addEventListener(
+    'click',
+    () => {
+        setSettingsOpen(false);
+        settingsToggle.focus();
     },
     { signal: events.signal }
 );
@@ -460,7 +483,7 @@ async function initialize(): Promise<void> {
     const camera = new H.PerspectiveCamera({
         near: 0.1,
         far: 180,
-        fov: innerWidth < 760 ? 49 : 42,
+        fov: pianoFieldOfView(),
         aspect: innerWidth / innerHeight
     });
     stage = await H.Stage.create({
@@ -491,15 +514,15 @@ async function initialize(): Promise<void> {
         stage.destroy();
         return;
     }
-    new H.AmbientLight({ color: new H.Color(0.34, 0.43, 0.85), amount: 0.025 }).addTo(stage);
+    new H.AmbientLight({ color: new H.Color(0.34, 0.43, 0.85), amount: 0.1 }).addTo(stage);
     new H.DirectionalLight({
         color: new H.Color(0.72, 0.84, 1),
-        amount: 0.32,
+        amount: 0.85,
         direction: new H.Vector3(-0.65, -0.8, 0.7)
     }).addTo(stage);
     new H.DirectionalLight({
-        color: new H.Color(0.2, 0.39, 1),
-        amount: 0.12,
+        color: new H.Color(0.52, 0.38, 1),
+        amount: 0.42,
         direction: new H.Vector3(0.7, -0.4, 0.5)
     }).addTo(stage);
     scene = await createPianoScene(stage, camera, events.signal);
@@ -565,17 +588,18 @@ async function initialize(): Promise<void> {
         'resize',
         () => {
             camera.aspect = innerWidth / innerHeight;
-            camera.fov = innerWidth < 760 ? 49 : 42;
+            camera.fov = pianoFieldOfView();
             stage?.resize(innerWidth, innerHeight);
         },
         { signal: events.signal }
     );
+    portrait.addEventListener('change', resetView, { signal: events.signal });
     audio.setVolume(volume);
     audio.setReverb(reverb);
     enable.disabled = false;
     demo.disabled = false;
     element('backendLabel').textContent = stage.renderer.backend.toUpperCase();
-    status.textContent = '点击开启声音';
+    status.textContent = '';
     initialized = true;
     document.body.dataset['runtime'] = suspended ? 'suspended' : 'ready';
     syncState();

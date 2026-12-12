@@ -27,6 +27,7 @@
     "examples/physics/characterExperiment.ts",
     "examples/physics/bridgeExperiment.ts",
     "test/**/*.ts",
+    "website/shader/scene.ts",
     "vite.config.ts",
     "scripts/npm-pack-result.ts",
     "scripts/playwright-test-server.ts",

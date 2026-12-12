@@ -1,14 +1,31 @@
 import { expect, test } from '@playwright/test';
+import { captureStableFrame } from './stable-capture';
+import {
+    awaitTrackedGPUQueues,
+    completedRenderCommands,
+    installRenderHealthProbe,
+    instrumentationErrors,
+    readRenderHealth
+} from './render-health';
 
-for (const backend of ['webgl2', 'webgpu']) {
-    test(`creature animation blends and triggers interactions @${backend}`, async ({ page }) => {
+for (const backend of ['webgl2', 'webgpu'] as const) {
+    test(`creature animation blends and triggers interactions @${backend}`, async ({
+        page
+    }, testInfo) => {
         const errors: string[] = [];
         page.on('pageerror', error => errors.push(error.message));
-        await page.goto(`animation.html?backend=${backend}`);
+        // Keep the desktop inspector and yield between submissions for pointer input.
+        await page.setViewportSize({ width: 960, height: 640 });
+        await installRenderHealthProbe(page);
+        await page.goto(`animation.html?backend=${backend}&test=1`);
         await expect(page.locator('body')).toHaveAttribute('data-animation-ready', 'true');
         await expect(page.locator('body')).toHaveAttribute('data-animation-model', 'BlockCreature');
         await expect(page.locator('body')).toHaveAttribute('data-animation-clip-count', '6');
-        await page.screenshot({ path: test.info().outputPath('creature.png') });
+        await testInfo.attach('creature', {
+            body: await captureStableFrame(page, backend),
+            contentType: 'image/png'
+        });
+        const capturedDraws = completedRenderCommands(await readRenderHealth(page), backend);
         await page.getByRole('button', { name: 'Run', exact: true }).click();
         await expect(page.locator('body')).toHaveAttribute('data-animation-motion', 'Run');
         await page.getByRole('button', { name: 'Sleep', exact: true }).click();
@@ -22,6 +39,9 @@ for (const backend of ['webgl2', 'webgpu']) {
         await expect(page.locator('body')).toHaveAttribute('data-animation-effect-count', '1');
         await expect(page.locator('body')).toHaveAttribute('data-animation-motion', 'Locomotion');
         await expect(page.locator('body')).toHaveAttribute('data-animation-effect', 'false');
+        expect(completedRenderCommands(await readRenderHealth(page), backend)).toBeGreaterThan(
+            capturedDraws
+        );
         // A cached page must remain usable; final disposal must cancel the ticker before
         // destroying the animation, including RAF callbacks after the pagehide event.
         await page.evaluate(() => {
@@ -40,6 +60,8 @@ for (const backend of ['webgl2', 'webgpu']) {
                 });
             }
         });
+        await awaitTrackedGPUQueues(page);
+        expect(instrumentationErrors(await readRenderHealth(page), backend)).toEqual([]);
         expect(errors).toEqual([]);
     });
 }

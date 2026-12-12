@@ -7,20 +7,35 @@
         <link rel="stylesheet" type="text/css" href="./example.css" />
         <style>
             #hit {
-                width: 10px;
-                height: 10px;
-                background: #f00;
+                width: 16px;
+                height: 16px;
+                border: 1.5px solid white;
+                box-shadow: 0 0 8px #0b143d87;
+                border-radius: 50%;
                 position: absolute;
-                left: -5px;
-                top: -5px;
+                left: -9.5px;
+                top: -9.5px;
+                pointer-events: none;
+            }
+            #depth {
+                position: absolute;
+                bottom: 5%;
+                left: 50%;
+                translate: -50%;
+                font:
+                    500 12px system-ui,
+                    sans-serif;
+                letter-spacing: 0.03em;
+                color: #c3e5ff;
+                white-space: nowrap;
                 pointer-events: none;
             }
         </style>
     </head>
     <body>
         <div id="container"></div>
-        <div id="hit"></div>
-
+        <div id="hit" hidden></div>
+        <output id="depth">Tap a wing to trace a ray</output>
         <script type="module" src="./raycast.ts"></script>
     </body>
 </html>

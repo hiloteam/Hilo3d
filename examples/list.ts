@@ -2,6 +2,7 @@ import { resolveExampleBackend, type ExampleBackend } from './shared/backend';
 import {
     createExampleCatalog,
     EXAMPLE_CATEGORIES,
+    HIGHLIGHT_IDS,
     matchesExampleSearch,
     type ExampleCatalogEntry,
     type ExampleCategoryId
@@ -40,6 +41,14 @@ const frameStatusText = requireElement('#frameStatusText', HTMLSpanElement);
 const retryExample = requireElement('#retryExample', HTMLButtonElement);
 const sidebarToggle = requireElement('#sidebarToggle', HTMLButtonElement);
 const sidebarBackdrop = requireElement('#sidebarBackdrop', HTMLButtonElement);
+const previous = requireElement('#previous', HTMLButtonElement);
+const nextExample = requireElement('#next', HTMLButtonElement);
+const position = requireElement('#position', HTMLSpanElement);
+const expand = requireElement('#expand', HTMLButtonElement);
+const suggestions = requireElement('#suggestions', HTMLDivElement);
+const backPicks = requireElement('#backPicks', HTMLButtonElement);
+const forwardPicks = requireElement('#forwardPicks', HTMLButtonElement);
+const shareStatus = requireElement('#shareStatus', HTMLSpanElement);
 const featuredModeButton = requireElement('#featuredMode', HTMLButtonElement);
 const allModeButton = requireElement('#allMode', HTMLButtonElement);
 const mobileLayout = window.matchMedia('(max-width: 900px)');
@@ -214,6 +223,7 @@ function showExample(entry: ExampleCatalogEntry, options: ShowExampleOptions = {
     frame = nextFrame;
     previousFrame.replaceWith(nextFrame);
     currentId = entry.id;
+    updatePlayer();
     document.title = `${entry.title} — Hilo3D Examples`;
     if (options.updateHistory) {
         const locationTarget = new URL(location.href);
@@ -230,7 +240,58 @@ function showExample(entry: ExampleCatalogEntry, options: ShowExampleOptions = {
     if (options.focusNavigation) nextButton?.focus();
     const restoreFocus = sidebar.contains(document.activeElement);
     setSidebarOpen(false, restoreFocus);
-    nextButton?.scrollIntoView({ block: 'nearest' });
+    nextButton?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
+
+function preview(entry: ExampleCatalogEntry): HTMLImageElement {
+    const image = document.createElement('img');
+    image.loading = 'lazy';
+    image.decoding = 'async';
+    image.alt = '';
+    image.src = `./previews/${entry.id.replaceAll('/', '-')}.webp`;
+    return image;
+}
+
+function updateScrollButtons(): void {
+    backPicks.disabled = suggestions.scrollLeft < 1;
+    forwardPicks.disabled =
+        suggestions.scrollLeft + suggestions.clientWidth >= suggestions.scrollWidth - 1;
+}
+
+function updatePlayer(): void {
+    const index = filteredEntries.findIndex(entry => entry.id === currentId);
+    previous.disabled = nextExample.disabled =
+        !filteredEntries.length || (index === 0 && filteredEntries.length === 1);
+    position.textContent = `${index < 0 ? '–' : String(index + 1).padStart(2, '0')} / ${String(filteredEntries.length).padStart(2, '0')}`;
+    // Only the introductory scene has a discovery strip. Full applications need
+    // the entire viewport for their own interactive controls.
+    const showPicks =
+        currentId === 'quickStart' && filteredEntries.some(entry => entry.id !== currentId);
+    viewer.classList.toggle('withPicks', showPicks);
+    suggestions.replaceChildren();
+    if (!showPicks) return;
+    const available = new Map(filteredEntries.map(entry => [entry.id, entry]));
+    available.delete(currentId);
+    for (const id of new Set([...HIGHLIGHT_IDS, ...available.keys()])) {
+        const entry = available.get(id);
+        if (!entry) continue;
+        const tile = document.createElement('button');
+        tile.type = 'button';
+        tile.title = [entry.title, onlyBackendLabel(entry)].filter(Boolean).join(' · ');
+        const name = document.createElement('span');
+        name.textContent =
+            entry.id === 'rain_tea_garden'
+                ? 'After the rain'
+                : (entry.title.split(/ — | \/ /u)[0] ?? entry.title);
+        tile.append(preview(entry), name);
+        tile.addEventListener('click', () => {
+            showExample(entry, { updateHistory: 'push' });
+            currentTitle.focus({ preventScroll: true });
+        });
+        suggestions.append(tile);
+    }
+    suggestions.scrollLeft = 0;
+    updateScrollButtons();
 }
 
 function renderNavigation(entries: readonly ExampleCatalogEntry[], collectionSize: number): void {
@@ -287,10 +348,7 @@ function renderNavigation(entries: readonly ExampleCatalogEntry[], collectionSiz
                 badge.textContent = restriction;
                 buttonHeading.append(badge);
             }
-            const description = document.createElement('span');
-            description.className = 'exampleButtonDescription';
-            description.textContent = entry.description;
-            button.append(buttonHeading, description);
+            button.append(preview(entry), buttonHeading);
             if (entry.id === currentId) button.setAttribute('aria-current', 'page');
             button.addEventListener('click', () => {
                 showExample(entry, { updateHistory: 'push' });
@@ -323,6 +381,7 @@ function filterNavigation(persist = true): void {
     allModeButton.setAttribute('aria-pressed', String(catalogMode === 'all'));
     clearFilters.disabled = !query && category === 'all' && !compatibleOnly.checked;
     renderNavigation(filteredEntries, collection.length);
+    updatePlayer();
     if (persist) {
         const target = new URL(location.href);
         writeFilterQuery(target);
@@ -330,9 +389,28 @@ function filterNavigation(persist = true): void {
     }
 }
 
+// Only keep hash compatibility. Merged topics share one page and one catalog entry.
+const mergedExamples = new Map<string, string>([
+    ['texture_data', 'canvas_texture'],
+    ['update_sub_texture', 'canvas_texture'],
+    ['raycast_node', 'raycast'],
+    ['mouse_event', 'raycast'],
+    ['fog', 'geometry_primitives'],
+    ['frustum_test', 'cameraHelper'],
+    ['texture_image_release', 'asset_streaming'],
+    ['resourceManagerTest', 'asset_streaming'],
+    ['loader/glTF_clone', 'local_reflections_gallery'],
+    ['gltf_light', 'loader/glTF_loader'],
+    ['transparent', 'loader/glTF_loader'],
+    ['sRGB', 'uv_map'],
+    ['MultiSampledRenderbuffers', 'renderTarget'],
+    ['spotLight', 'shadow'],
+    ['loader/loader_progress', 'loader/glTF_loader']
+]);
 function requestedEntry(): ExampleCatalogEntry | undefined {
     try {
-        return entriesById.get(decodeURIComponent(location.hash.slice(1)));
+        const id = decodeURIComponent(location.hash.slice(1));
+        return entriesById.get(mergedExamples.get(id) ?? id);
     } catch {
         return undefined;
     }
@@ -362,7 +440,7 @@ function navigationTargetIsEditable(target: EventTarget | null): boolean {
     );
 }
 
-function navigateRelative(direction: -1 | 1): void {
+function navigateRelative(direction: -1 | 1, focusNavigation = false): void {
     if (filteredEntries.length === 0) return;
     const currentIndex = filteredEntries.findIndex(entry => entry.id === currentId);
     const nextIndex =
@@ -372,7 +450,7 @@ function navigateRelative(direction: -1 | 1): void {
                 : filteredEntries.length - 1
             : (currentIndex + direction + filteredEntries.length) % filteredEntries.length;
     const next = filteredEntries[nextIndex];
-    if (next) showExample(next, { updateHistory: 'push', focusNavigation: true });
+    if (next) showExample(next, { updateHistory: 'push', focusNavigation });
 }
 
 function handleFrameLoad(event: Event): void {
@@ -412,9 +490,50 @@ function handleFrameError(event: Event): void {
     clearLoadTimeout();
     setFrameStatus('error', `${currentTitle.textContent} could not be loaded.`);
 }
-retryExample.addEventListener('click', () => {
+function reload(): void {
     const entry = entriesById.get(currentId);
     if (entry) showExample(entry, { includeGalleryQuery: true, reload: true });
+}
+retryExample.addEventListener('click', reload);
+requireElement('#reload', HTMLButtonElement).addEventListener('click', reload);
+previous.addEventListener('click', () => {
+    navigateRelative(-1);
+});
+nextExample.addEventListener('click', () => {
+    navigateRelative(1);
+});
+suggestions.addEventListener('scroll', updateScrollButtons, { passive: true });
+new ResizeObserver(updateScrollButtons).observe(suggestions);
+backPicks.addEventListener('click', () => {
+    suggestions.scrollBy({ left: -suggestions.clientWidth });
+});
+forwardPicks.addEventListener('click', () => {
+    suggestions.scrollBy({ left: suggestions.clientWidth });
+});
+function setExpanded(active: boolean): void {
+    document.body.classList.toggle('expanded', active);
+    expand.setAttribute('aria-pressed', String(active));
+    expand.title = active ? 'Restore viewer' : 'Expand viewer';
+    expand.setAttribute('aria-label', expand.title);
+}
+expand.addEventListener('click', () => {
+    setExpanded(!document.body.classList.contains('expanded'));
+});
+let shareTimer: number | undefined;
+requireElement('#share', HTMLButtonElement).addEventListener('click', () => {
+    const copied = (): void => {
+        shareStatus.textContent = 'Link copied';
+        clearTimeout(shareTimer);
+        shareTimer = window.setTimeout(() => {
+            shareStatus.textContent = '';
+        }, 2000);
+    };
+    const link = location.href;
+    const manual = (): void => {
+        window.prompt('Copy this example link', link);
+    };
+    if (window.isSecureContext) void navigator.clipboard.writeText(link).then(copied, manual);
+    else manual();
 });
 searchInput.addEventListener('input', () => {
     filterNavigation();
@@ -463,9 +582,15 @@ window.addEventListener('keydown', event => {
         setSidebarOpen(false, true);
         return;
     }
+    if (event.key === 'Escape' && document.body.classList.contains('expanded')) {
+        setExpanded(false);
+        expand.focus();
+        return;
+    }
     if (event.altKey || event.ctrlKey || event.metaKey) return;
     if (event.key === '/' && !navigationTargetIsEditable(event.target)) {
         event.preventDefault();
+        setExpanded(false);
         setSidebarOpen(true);
         searchInput.focus();
         return;
@@ -488,7 +613,7 @@ window.addEventListener('keydown', event => {
     )
         return;
     event.preventDefault();
-    navigateRelative(event.key === 'ArrowUp' ? -1 : 1);
+    navigateRelative(event.key === 'ArrowUp' ? -1 : 1, true);
 });
 
 function showLocationHashExample(): void {

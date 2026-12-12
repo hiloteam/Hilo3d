@@ -7,6 +7,7 @@ import { hostedUIArguments, hostedUISpecFiles } from '../../scripts/playwright-c
 import {
     createExampleCatalog,
     EXAMPLE_CATEGORIES,
+    HIGHLIGHT_IDS,
     examplesForBackend,
     matchesExampleSearch
 } from '../../examples/shared/catalog';
@@ -39,9 +40,9 @@ const examplesDirectory = fileURLToPath(new URL('../../examples/', import.meta.u
 const repositoryRoot = fileURLToPath(new URL('../../', import.meta.url));
 // Reviewed totals live in this contract. Browser tests derive their expectations from the catalog.
 const REVIEWED_CATALOG = {
-    scenes: 99,
+    scenes: 84,
     galleries: 2,
-    featured: 31,
+    featured: 24,
     webgl2Only: 1,
     webgpuOnly: 17
 } as const;
@@ -101,6 +102,20 @@ describe('example release matrix contract', () => {
         expect(examplePaths).toEqual(independentlyDiscoverHtml());
         expect(new Set(examplePaths).size).toBe(examplePaths.length);
         expect(examplePaths).toHaveLength(REVIEWED_CATALOG.scenes + REVIEWED_CATALOG.galleries);
+    });
+
+    it('ships a WebP preview for each scene without stale gallery assets', () => {
+        const directory = join(examplesDirectory, 'previews');
+        const names = createExampleCatalog(examplePaths)
+            .map(entry => `${entry.id.replaceAll('/', '-')}.webp`)
+            .sort();
+        expect(readdirSync(directory).sort()).toEqual(names);
+        for (const name of names) {
+            const file = readFileSync(join(directory, name));
+            expect(file.toString('ascii', 0, 4), name).toBe('RIFF');
+            expect(file.toString('ascii', 8, 12), name).toBe('WEBP');
+            expect(file.readUInt32LE(4) + 8, name).toBe(file.length);
+        }
     });
 
     it('expands every page into its complete reviewed backend matrix', () => {
@@ -227,7 +242,18 @@ describe('example release matrix contract', () => {
             'Duplicate example paths'
         );
         const catalog = createExampleCatalog(examplePaths);
-        expect(catalog.filter(entry => entry.featured)).toHaveLength(REVIEWED_CATALOG.featured);
+        const highlights = catalog.filter(entry => entry.featured);
+        expect(highlights).toHaveLength(REVIEWED_CATALOG.featured);
+        expect(highlights.map(entry => entry.id).sort()).toEqual([...HIGHLIGHT_IDS].sort());
+        for (const [name, id] of [
+            ['事件视界', 'particle_gpu_nebula'],
+            ['萤火莲池', 'pointLight'],
+            ['水晶蝴蝶', 'raycast']
+        ] as const) {
+            expect(
+                highlights.filter(entry => matchesExampleSearch(entry, name)).map(entry => entry.id)
+            ).toEqual([id]);
+        }
         expect(new Set(catalog.map(entry => entry.title)).size).toBe(catalog.length);
         expect(catalog.find(entry => entry.path === 'tidepost_harbor.html')).toMatchObject({
             title: 'Tidepost Harbor / 潮汐邮港',
@@ -531,13 +557,15 @@ describe('example release matrix contract', () => {
         );
         expect(EXAMPLE_COMPLETION_CONTRACTS).toEqual({
             'compressed_texture.html': 'compressed-textures',
-            'glTFViewer/index.html': 'gltf-viewer',
-            'resourceManagerTest.html': 'resource-diagnostics'
+            'glTFViewer/index.html': 'gltf-viewer'
         });
         expect(EXAMPLE_QUERY_PARAMETERS).toEqual({
             'meshlet_strata.html': { test: '1' },
             'loader/glTF_loader.html': { model: 'BoomBox' },
             'audio_piano.html': { test: '1', quality: 'production' },
+            'quickStart.html': { test: '1' },
+            'pointLight.html': { test: '1' },
+            'shadow.html': { test: '1' },
             'gaussian_splatting.html': { test: '1' },
             'live2d.html': { test: '1' },
             'tidepost_harbor.html': { test: '1' },
