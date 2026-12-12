@@ -140,8 +140,10 @@ describe('standalone Player uses the shared viewport', () => {
             release = resolve;
         });
         const ticks = vi.spyOn(view.runtimeStage, 'tick');
+        let submitted: Promise<void> | undefined;
         const firstFence = vi.spyOn(renderer, 'waitForIdle').mockImplementationOnce(async () => {
-            await waitForGPU();
+            submitted = waitForGPU();
+            await submitted;
             await held;
         });
         const nextFrame = (): Promise<void> =>
@@ -153,6 +155,11 @@ describe('standalone Player uses the shared viewport', () => {
         try {
             view.startRendering();
             await expect.poll(() => firstFence.mock.calls.length).toBe(1);
+            // Cold SwiftShader compilation can monopolize the browser during the first draw.
+            // Drain the actual submission before timing sandbox startup. The viewport still
+            // sees an outstanding fence until release(), independent of adapter speed.
+            if (!submitted) throw new Error('Missing first cell-GI submission');
+            await submitted;
             // The authored side camera is centered on two adjacent cells. Its gate at X=.85
             // stays inside the five-probe window, which extends from X=-2.5 to X=2.5.
             expect(placement.mock.calls.at(-1)?.[0].x).toBe(-2.5);
