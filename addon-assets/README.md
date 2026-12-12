@@ -1,8 +1,7 @@
 # @hilo/addon-assets
 
-A0 texture and geometry-page streaming for the prepared Hilo3D 2.0.0-alpha.9 release. Publication is
-pending; this package/API is absent from alpha.8. Install the exact matching core and addon versions
-after release.
+KTX2 texture, geometry-page and world-cell streaming for Hilo3D. Use the exact matching core and
+addon versions. Verify both packages before installing from npm.
 
 An optional ESM addon owns KTX2/Basis requests, dedicated module workers, shared asset identities,
 reference-counted leases, visibility/LOD demand and bounded texture residency. The core owns GPU

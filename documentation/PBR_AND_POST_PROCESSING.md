@@ -1,6 +1,6 @@
 # PBR、HDR 与后处理
 
-Unreleased 的 [MAT1 surfaces](./MAT1_SURFACES.md) 扩展 cloth sheen、薄片漫透和显式开启的profile
+Alpha.10 的 [MAT1 surfaces](./MAT1_SURFACES.md) 扩展 cloth sheen、薄片漫透和显式开启的profile
 SSS。它们复用下述共享材质/光照链，具体组合限制、glTF 状态和预算由该文档维护。
 
 本文记录 Hilo3D 当前 PBR 材质、glTF layered materials、opaque scene
@@ -11,7 +11,7 @@ texture 和内置后处理的生产合同。实现仍遵循唯一共享路径：
 WebGPU 和 WebGL 2 不维护两套材质或后处理算法；全部 raster shader 仍以 GLSL ES
 3.00 为唯一人工源码，WebGPU 产物经 Naga 生成。
 
-Unreleased 扩展：[PBR decals](./PBR_DECALS.md)
+Alpha.10 扩展：[PBR decals](./PBR_DECALS.md)
 将世界投影的颜色、法线和粗糙度同时应用到lighting/attributes；[透明质量](./TRANSPARENCY.md)
 为兼容 Basic/PBR 提供显式 weighted OIT，保持 glass 的排序折射合同。版本边界见
 [VERSIONS](./VERSIONS.md)。

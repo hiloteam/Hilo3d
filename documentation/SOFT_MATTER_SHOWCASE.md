@@ -1,6 +1,6 @@
 # Soft Matter — a study in material response
 
-[Open the example](../examples/mat1_soft_matter.html). This Unreleased showcase exercises the
+[Open the example](../examples/mat1_soft_matter.html). This alpha.10 showcase exercises the
 [MAT1 surface contract](./MAT1_SURFACES.md) with real geometry, authored maps and shared lighting.
 
 ## Art direction

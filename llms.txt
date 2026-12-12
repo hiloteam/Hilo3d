@@ -6,8 +6,7 @@
 This index describes the current source documentation, which may include Unreleased features. For
 the 2.0 alpha install `hilo3d@next`, resolve an exact version, and use that package's declarations.
 The unqualified `latest` channel may select 1.x. All optional addons must match the exact core
-version. DDGI, Live2D, assets and audio are prepared for alpha.9, with publication pending; consult
-the version boundaries before installing.
+version. Alpha.10 is pending publication. Verify core and each requested addon on npm.
 
 <!-- build-provenance -->
 
@@ -35,16 +34,16 @@ readonly storage raster uses constrained GLSL ES 3.10 and the common Naga transl
 - [Animation](./documentation/ANIMATION_SYSTEM.md): Clip/layer mixing, events and time units.
 - [PBR and effects](./documentation/PBR_AND_POST_PROCESSING.md): Materials, linear HDR, Bloom,
   filmic and WebGPU auto exposure.
-- [Projected decals](./documentation/PBR_DECALS.md): Unreleased world-space PBR surface projection.
-- [Cloth and subsurface](./documentation/MAT1_SURFACES.md): Unreleased sheen, thin transmission and
+- [Projected decals](./documentation/PBR_DECALS.md): Alpha.10 world-space PBR surface projection.
+- [Cloth and subsurface](./documentation/MAT1_SURFACES.md): Alpha.10 sheen, thin transmission and
   profile diffusion with explicit pipeline and memory requirements.
 - [Transparency](./documentation/TRANSPARENCY.md): Sorted/refraction and opt-in weighted OIT.
-- [3D Gaussian splatting](./documentation/GAUSSIAN_SPLATTING.md) covers the unreleased WebGPU addon
+- [3D Gaussian splatting](./documentation/GAUSSIAN_SPLATTING.md) covers the alpha.10 WebGPU addon
   and the local PLY, SPLAT and SPZ viewer.
 - [Particles](./documentation/PARTICLE_SYSTEM.md): Optional addon, CPU/GPU/stateless plans and
   authoring contracts.
-- [Audio](./documentation/AUDIO.md): Optional spatial sound (alpha.9 candidate), bounded voices,
-  mixing, streaming and lifecycle.
+- [Audio](./documentation/AUDIO.md): Optional spatial sound (alpha.9), bounded voices, mixing,
+  streaming and lifecycle.
 - [Physics](./documentation/PHYSICS_ARCHITECTURE.md): Optional Stage Systems and independent Rapier
   2D/3D adapters.
 - [Example catalog](./documentation/EXAMPLE_CATALOG.md): Focused examples and backend requirements.
@@ -66,21 +65,23 @@ readonly storage raster uses constrained GLSL ES 3.10 and the common Naga transl
 - [GTAO](./documentation/GROUND_TRUTH_AMBIENT_OCCLUSION.md): Portable ambient visibility.
 - [SSR](./documentation/SCREEN_SPACE_REFLECTIONS.md): WebGPU Clustered reflections and miss
   fallback.
-- [Local reflections](./documentation/LOCAL_REFLECTIONS.md): Portable box-projected (alpha.9
-  candidate) probes, blending, dynamic HDR captures and shared SSR fallback.
+- [Local reflections](./documentation/LOCAL_REFLECTIONS.md): Portable box-projected (alpha.9)
+  probes, blending, dynamic HDR captures and shared SSR fallback.
 - [SSGI](./documentation/SCREEN_SPACE_GLOBAL_ILLUMINATION.md): Portable screen-space diffuse
   lighting.
-- [DDGI](./documentation/DYNAMIC_GLOBAL_ILLUMINATION.md): WebGPU world-space diffuse GI (alpha.9
-  candidate) and hybrid SSGI.
+- [DDGI](./documentation/DYNAMIC_GLOBAL_ILLUMINATION.md): WebGPU world-space diffuse GI (alpha.9)
+  and hybrid SSGI.
 - [Volumetrics](./documentation/VOLUMETRIC_LIGHTING.md): WebGPU Clustered fog and froxels.
 - [Atmosphere](./documentation/PHYSICAL_ATMOSPHERE_AND_WEATHER.md): LUTs, clouds, shadows and
   exposure.
 
 ## Optional
 
-- [Asset streaming](./documentation/ASSET_STREAMING.md): Alpha.9 candidate KTX2 workers, leases and
-  bounded texture residency.
-- [Live2D](./documentation/LIVE2D.md): Alpha.9 candidate model loading, local runtime and lifecycle.
+- [Streamed cell lighting](./documentation/BAKED_CELL_LIGHTING.md): Alpha.10 lightmaps and probes.
+- [Meshlet geometry](./documentation/MESHLET_GEOMETRY.md): Alpha.10 geometry pages and LOD.
+- [Asset streaming](./documentation/ASSET_STREAMING.md): Alpha.9 KTX2 workers, leases and bounded
+  texture residency.
+- [Live2D](./documentation/LIVE2D.md): Alpha.9 model loading, local runtime and lifecycle.
 
 - [Contributor instructions](./AGENTS.md): Rules for changing the engine repository, not consumer
   applications.

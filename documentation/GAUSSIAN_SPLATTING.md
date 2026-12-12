@@ -1,8 +1,8 @@
 # WebGPU 3D Gaussian splatting
 
-**Unreleased source.** Build `@hilo/addon-gaussian-splatting` and its exact `hilo3d` peer together.
-The core has no dependency on this workspace. See [versions](./VERSIONS.md) and the
-[checked recipe](./RECIPES.md#webgpu-gaussian-splatting-unreleased).
+**Alpha.10.** Build `@hilo/addon-gaussian-splatting` and its exact `hilo3d` peer together. The core
+has no dependency on this workspace. See [versions](./VERSIONS.md) and the
+[checked recipe](./RECIPES.md#webgpu-gaussian-splatting-alpha10).
 
 ![Pelagia rendered by the WebGPU Gaussian splatting addon](./assets/pelagia/pelagia.png)
 

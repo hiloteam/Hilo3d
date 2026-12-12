@@ -9,7 +9,7 @@ contract, not every npm release or browser/device. See [versions](./VERSIONS.md)
 Markdown snippets are synchronized from [recipe source](../test/types/recipes/); edit the
 TypeScript, then run `npm run docs:sync`. Source-link and snippet checks reject drift.
 
-## WebGPU Gaussian splatting (Unreleased)
+## WebGPU Gaussian splatting (alpha.10)
 
 Use a Stage created with `backend: 'webgpu'`. Abort pending work before teardown. The Stage owns the
 attached node. Call `capture.destroy(stage.renderer)` when removing it early.
@@ -37,12 +37,11 @@ export async function addCapture(
 
 <!-- /recipe -->
 
-## Projected surfaces and smoke (Unreleased)
+## Projected surfaces and smoke (alpha.10)
 
-The following recipe requires the current source checkout; these APIs are not part of the prepared
-alpha.9 package contract. Bind the returned material to an opaque receiver, use the returned
-pipeline when creating the Stage, and retain ownership of the atlas texture. Weighted blending is an
-approximation for suitable smoke/surface layers; transmitting glass keeps sorted refraction.
+Bind the returned material to an opaque receiver, use the returned pipeline when creating the Stage,
+and retain ownership of the atlas texture. Weighted blending is an approximation for suitable
+smoke/surface layers; transmitting glass keeps sorted refraction.
 
 <!-- recipe: test/types/recipes/rendering-surfaces.ts -->
 
@@ -61,7 +60,7 @@ import {
     type WeightedBlendedTransparencyOptions
 } from 'hilo3d';
 
-/** Unreleased source API: portable projected surfaces and explicitly opted-in smoke composition. */
+/** Alpha.10 API: portable projected surfaces and explicitly opted-in smoke composition. */
 export function projectedSurfaces(atlas: Texture): {
     readonly projector: DecalProjector;
     readonly receiver: PBRMaterial;
@@ -88,7 +87,7 @@ export function projectedSurfaces(atlas: Texture): {
     return { projector, receiver, smoke, pipeline };
 }
 
-/** Unreleased MAT1: ordinary PBR materials share one portable HDR diffusion pipeline. */
+/** Alpha.10 MAT1: ordinary PBR materials share one portable HDR diffusion pipeline. */
 export function clothThinAndSubsurface(): {
     readonly cloth: PBRMaterial;
     readonly thinSheet: PBRMaterial;
@@ -281,7 +280,7 @@ export function webGPUExposure(): PostProcessRenderPipelineFactory {
 
 <!-- /recipe -->
 
-## Local reflections (alpha.9 candidate)
+## Local reflections (alpha.9)
 
 The current source supports portable static probes and budgeted dynamic capture. The recipe below
 uses dynamic capture; see [the local reflection contract](./LOCAL_REFLECTIONS.md) for capture
@@ -328,22 +327,22 @@ export function localRoomReflections(): {
 
 ## Optional addons
 
-The alpha.9 candidate asset addon has a checked
+The alpha.9 asset addon has a checked
 [streaming setup recipe](../test/types/recipes/asset-streaming.ts). See
-[asset streaming](./ASSET_STREAMING.md) for manifests, readiness and budget ownership; do not assume
-this new package is available in the alpha.8 registry release.
+[asset streaming](./ASSET_STREAMING.md) for manifests, readiness and budget ownership.
 
 Install the addon version matching your exact `hilo3d` version; each addon declares an exact core
-peer. After alpha.9 publication, for example:
+peer. For example, after verifying all required packages on npm:
 
 ```sh
-npm install --save-exact hilo3d@2.0.0-alpha.9 @hilo/addon-particle@2.0.0-alpha.9
+npm install --save-exact hilo3d@2.0.0-alpha.10 @hilo/addon-particle@2.0.0-alpha.10
 # Only for 3D physics:
-npm install --save-exact @hilo/addon-physics@2.0.0-alpha.9 @dimforge/rapier3d-compat@0.20.0
+npm install --save-exact @hilo/addon-physics@2.0.0-alpha.10 @dimforge/rapier3d-compat@0.20.0
 # Install only when used:
-npm install --save-exact @hilo/addon-audio@2.0.0-alpha.9
-npm install --save-exact @hilo/addon-assets@2.0.0-alpha.9
-npm install --save-exact @hilo/addon-live2d@2.0.0-alpha.9
+npm install --save-exact @hilo/addon-audio@2.0.0-alpha.10
+npm install --save-exact @hilo/addon-assets@2.0.0-alpha.10
+npm install --save-exact @hilo/addon-live2d@2.0.0-alpha.10
+npm install --save-exact @hilo/addon-gaussian-splatting@2.0.0-alpha.10
 ```
 
 Rapier's declarations use explicit resource-management symbols. Keep strict checking enabled and
@@ -497,7 +496,7 @@ export async function createLive2DScene(
 
 <!-- /recipe -->
 
-## Audio (alpha.9 candidate)
+## Audio (alpha.9)
 
 The optional audio workspace requires the matching checkout core. See the
 [audio contract](./AUDIO.md) for autoplay, units, ownership and budgets. Stop ticking before Stage

@@ -1,6 +1,6 @@
 # Projected PBR decals
 
-Availability: **Unreleased source**; see [version boundaries](./VERSIONS.md).
+Availability: **Alpha.10**; see [version boundaries](./VERSIONS.md).
 
 `PBRMaterial.decals` binds a bounded set of world-space projectors to an opaque or alpha-masked
 receiver. The material evaluates color, normal and roughness before lighting and uses the same

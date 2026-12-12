@@ -1,4 +1,6 @@
-# Unreleased
+# 2.0.0-alpha.10 (release candidate)
+
+This section describes the prepared release source. npm publication is pending.
 
 ### Rendering
 
@@ -209,9 +211,7 @@ engine release and physical-device performance matrices remain separate, unrun g
   population. Preserve exact rows, hardware-sRGB decoding and released-image recovery on native and
   software WebGPU, with no normalization work on stable frames.
 
-# 2.0.0-alpha.9 (release candidate)
-
-This section describes the prepared release source; npm publication is pending.
+# 2.0.0-alpha.9 (2026-10-09)
 
 ### Features
 

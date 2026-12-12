@@ -3,8 +3,9 @@ name: hilo3d-game
 description:
     Plan, scaffold, implement, debug, and optimize standalone 2D, 3D, and hybrid browser games with
     the published Hilo3D ESM package, strict TypeScript, and Vite. Use when Hilo3D is selected for
-    gameplay systems, sprites or 3D scenes, cameras, input and picking, glTF/PBR, physics, mixed
-    2D/3D composition, WebGPU/WebGL2 behavior, rendering performance, or a complete runnable game.
+    gameplay systems, sprites or 3D scenes, cameras, input and picking, glTF/PBR, Gaussian
+    splatting, world streaming, physics, mixed 2D/3D composition, WebGPU/WebGL2 behavior, rendering
+    performance, or a complete runnable game.
 ---
 
 # Hilo3D Game
@@ -23,7 +24,7 @@ Preferred stack:
 - glTF or GLB for shipped 3D assets
 - `@hilo/addon-particle` when scalable authored effects are required
 - `@hilo/addon-physics` plus the dimension-specific Rapier peer when rigid-body physics is required
-- `@hilo/addon-audio` for game sound, `@hilo/addon-assets` for KTX2 texture residency, and
+- `@hilo/addon-audio` for game sound, `@hilo/addon-assets` for KTX2 and world streaming, and
   `@hilo/addon-live2d` for Cubism models when the installed release includes them
 - `@hilo/addon-gaussian-splatting` for WebGPU captures only when the matching build includes it
 - `backend: 'auto'` unless the task explicitly targets WebGPU or WebGL2
@@ -187,9 +188,11 @@ Load only what the task requires:
 - [Particle effects](references/particle-effects.md): portable definitions, runtime selection,
   lifecycle, and authoring boundaries
 - [Optional runtime addons](references/runtime-addons.md): audio unlock/time units, KTX2 workers and
-  residency, Live2D local runtime, WebGPU Gaussian captures, exact versions and lifecycle
+  residency, world cells, geometry pages, Live2D local runtime, WebGPU Gaussian captures, exact
+  versions and lifecycle
 - [Rendering and performance](references/rendering-performance.md): backend policy, draw calls,
-  shaders, render targets, diagnostics, and WebGPU compute
+  baked lighting, cloth, decals, transparency, shaders, render targets, diagnostics, and WebGPU
+  compute
 
 ## Verify Completion
 

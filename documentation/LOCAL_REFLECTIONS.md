@@ -1,10 +1,9 @@
 # Local specular reflections
 
-**Prepared for alpha.9; publication pending.** `ReflectionProbe` and
-`ReflectionProbePipelineFactory` add local specular radiance to the shared PBR renderer on WebGL2
-and WebGPU. This is separate from diffuse DDGI. The implementation uses ordinary scene lists, Render
-Graph, portable RHI and one GLSL → Naga raster source. It requires no compute or hardware
-ray-tracing capability.
+**Available from alpha.9.** `ReflectionProbe` and `ReflectionProbePipelineFactory` add local
+specular radiance to the shared PBR renderer on WebGL2 and WebGPU. This is separate from diffuse
+DDGI. The implementation uses ordinary scene lists, Render Graph, portable RHI and one GLSL → Naga
+raster source. It requires no compute or hardware ray-tracing capability.
 
 ![Adjacent on native WebGPU](./images/reflections/adjacent-native.png)
 
@@ -80,7 +79,7 @@ reflection transport, per-probe automatic scene-change tracking, volume rotation
 bindless probe selection in this release. Box projection is an approximation for enclosed spaces; it
 does not provide arbitrary planar-mirror accuracy.
 
-Unreleased MAT1 SSS materials may receive probe lighting, but active SSS geometry cannot be captured
+Alpha.10 MAT1 SSS materials may receive probe lighting, but active SSS geometry cannot be captured
 directly: the auxiliary atlas views do not run diffusion and reject it before submission. Existing
 probe-bound materials remain excluded by the nonrecursive policy. For other active SSS objects, use
 the factory's visibility mask and an ordinary PBR capture-only proxy where appropriate. This does

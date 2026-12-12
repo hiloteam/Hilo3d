@@ -47,7 +47,7 @@ flowchart LR
 `renderOrder`
 和阴影参与属于对象；coverage、compositing 和固定功能状态属于材质；输出色彩变换属于 renderer/post-process。三者不得重新混入一个可变材质对象。
 
-Unreleased 的 `Mesh.contributeToGlobalIllumination` 同样属于对象：它只控制 diffuse ray
+Alpha.10 的 `Mesh.contributeToGlobalIllumination` 同样属于对象：它只控制 diffuse ray
 scene 贡献，不改变材质是否接收 GI。`PBRMaterial.decals` 则是不可变 atlas/membership
 topology 加可更新 projector 数据，复用同一 PBR/material-attributes surface；见
 [PBR decals](./PBR_DECALS.md)。 `weighted-blended` compositing 显式选择 weighted

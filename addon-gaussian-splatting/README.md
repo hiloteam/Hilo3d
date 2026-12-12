@@ -1,7 +1,7 @@
 # @hilo/addon-gaussian-splatting
 
-WebGPU 3D Gaussian splatting for Hilo3D. This workspace is **unreleased**. Use the matching core and
-addon from the same source build. The package is ESM and uses only the public engine API.
+WebGPU 3D Gaussian splatting for Hilo3D using the public engine API. Use the exact matching core and
+addon versions. Verify both packages before installing from npm.
 
 ```ts
 import { GaussianSplat, loadGaussianSplat } from '@hilo/addon-gaussian-splatting';

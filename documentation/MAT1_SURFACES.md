@@ -1,8 +1,8 @@
 # Cloth, thin surfaces and subsurface diffusion
 
-Availability: **Unreleased source**. These additions are separate from the prepared alpha.9 package;
-see [version boundaries](./VERSIONS.md). They extend the existing PBR Definition/Instance and shared
-GLSL surface evaluator. They do not introduce another material system or rendering backend.
+Availability: **Alpha.10**; see [version boundaries](./VERSIONS.md). They extend the existing PBR
+Definition/Instance and shared GLSL surface evaluator. They do not introduce another material system
+or rendering backend.
 
 ## Cloth sheen
 

@@ -118,22 +118,29 @@ render ordering to hide incorrect depth or blend configuration. Transparent Spri
 merge adjacent compatible items after semantic sorting; use atlases to reduce the resulting texture
 boundaries.
 
-Current **Unreleased source** adds explicit `compositing: { mode: 'weighted-blended' }` for
-supported Basic/PBR smoke-like layers, together with `weightedBlendedTransparency` on the selected
-Forward or Clustered pipeline. Both material classification and pipeline opt-in are required. Keep
-glass on the separate sorted transmission path; weighted blending is not exact layered refraction.
-Match installed declarations before using these APIs. The maintained contract is
+Alpha.10 adds explicit `compositing: { mode: 'weighted-blended' }` for supported Basic/PBR
+smoke-like layers, together with `weightedBlendedTransparency` on the selected Forward or Clustered
+pipeline. Both material classification and pipeline opt-in are required. Keep glass on the separate
+sorted transmission path; weighted blending is not exact layered refraction. Match installed
+declarations before using these APIs. The maintained contract is
 [transparency](../../../documentation/TRANSPARENCY.md).
 
-For opaque surface detail, Unreleased `PBRMaterial.decals` binds at most eight world-space
-`DecalProjector` objects and shared atlas channels. Color, normal and roughness agree with the
-material-attributes pass. Projectors do not add alpha silhouette or transparent receiver support;
-see [PBR decals](../../../documentation/PBR_DECALS.md). Mutate a projector with `update()` rather
-than replacing its material every frame.
+For opaque surface detail, `PBRMaterial.decals` binds at most eight world-space `DecalProjector`
+objects and shared atlas channels. Color, normal and roughness agree with the material-attributes
+pass. Projectors do not add alpha silhouette or transparent receiver support; see
+[PBR decals](../../../documentation/PBR_DECALS.md). Mutate a projector with `update()` rather than
+replacing its material every frame.
+
+## Cell lighting
+
+With alpha.10 or later, bake static surfaces offline with `bakeCellLightingWorld` or Studio. Use
+lightmaps on static geometry and probe lighting on moving PBR receivers. Keep moving objects out of
+the bake. Test adjacent cells on both backends with delayed detail loads. Reserve rolling DDGI
+updates for WebGPU. See the streamed cell lighting contract through `llms.txt`.
 
 ## Cloth, thin surfaces and skin
 
-Current **Unreleased source** adds `PBRMaterial.sheenColor`/`sheenRoughness` for cloth and
+Alpha.10 adds `PBRMaterial.sheenColor`/`sheenRoughness` for cloth and
 `diffuseTransmissionFactor`/`diffuseTransmissionColor` for thin backlit sheets. Thin diffuse
 transmission stays in the opaque/masked queue; it is independent of refractive glass and does not
 make an object alpha blended. Both use ordinary per-slot texture transforms and explicit topology.

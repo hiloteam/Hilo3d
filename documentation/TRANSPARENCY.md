@@ -1,7 +1,7 @@
 # Transparency and weighted-blended composition
 
-This contract describes the current source checkout. The weighted-blended API is an unreleased
-addition after `2.0.0-alpha.9`; installed-package availability follows [versions](./VERSIONS.md).
+This contract describes the current source checkout. The weighted-blended API requires
+`2.0.0-alpha.10` or later; installed-package availability follows [versions](./VERSIONS.md).
 
 ## Material classes and composition order
 

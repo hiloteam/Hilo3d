@@ -1,7 +1,7 @@
 # Optional runtime addons
 
-Read this when a game needs sound, KTX2 texture residency or Live2D models. These addons first enter
-the prepared alpha.9 release; verify publication before using them in a registry consumer.
+Audio, KTX2 and Live2D are available from alpha.9. Check for alpha.10 or later when using world
+cells, geometry pages or WebGPU Gaussian captures.
 
 ## Installation and ownership
 
@@ -17,12 +17,11 @@ retain resources across persisted `pagehide` and resume on persisted `pageshow`.
 
 ## WebGPU Gaussian captures
 
-The Gaussian splatting addon is unreleased source. Check availability in the exact build first.
-Import `loadGaussianSplat` and `GaussianSplat` from `@hilo/addon-gaussian-splatting`. Use an
-explicit WebGPU Stage, bound input size and point count, and abort outstanding loads on teardown.
-Add one node per capture. Visible captures share a GPU depth sort. Use separate geometry for
-gameplay collision. See the Gaussian splatting contract through `llms.txt` for file formats and
-memory costs.
+Check the addon version separately even when the matching core is available. Import
+`loadGaussianSplat` and `GaussianSplat` from `@hilo/addon-gaussian-splatting`. Use an explicit
+WebGPU Stage, bound input size and point count, and abort outstanding loads on teardown. Add one
+node per capture. Visible captures share a GPU depth sort. Use separate geometry for gameplay
+collision. See the Gaussian splatting contract through `llms.txt` for file formats and memory costs.
 
 ## Audio
 
@@ -54,6 +53,17 @@ module worker and pinned WASM locally. Vite handles static asset URLs; another b
 module workers and asset URLs. CSP must allow those local workers and WASM. Do not add a CDN runtime
 or bundle an upstream JavaScript decoder wrapper. Consult the matching asset streaming contract for
 budgets and format restrictions.
+
+## World streaming
+
+Use `WorldCellStreamer` from `@hilo/addon-assets` for independently loadable placements on either
+backend. Attach coarse proxies first. Call `update(view)` before rendering with the current
+perspective camera and viewport. Return detached detail from the loader and swap only when ready.
+Restore the proxy before disposing detail. Keep collision, saves and actor IDs independent of LOD.
+
+Budget declared file bytes separately from decoded geometry, textures and GPU memory. Rapidly cross
+a cell boundary and return while loading to check stale result disposal. For authored meshlet pages
+within a model, use `GeometryPageManager` and the matching meshlet contract in `llms.txt`.
 
 ## Live2D
 

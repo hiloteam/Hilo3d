@@ -1,8 +1,7 @@
 # @hilo/addon-audio
 
-Optional, strict TypeScript/ESM game audio for Hilo3D. Prepared for **2.0.0-alpha.9**; npm
-publication is pending. Use matching core/addon tarballs from this checkout until publication, then
-install both packages at the exact same version.
+Optional strict TypeScript/ESM game audio for Hilo3D. Use the exact matching core and addon
+versions. Verify both packages before installing from npm.
 
 - Shared Web Audio runtime for either renderer, with no dependency from the core into the addon.
 - HRTF/equal-power 3D sound, distance curves, cones, explicit-velocity Doppler and budgeted

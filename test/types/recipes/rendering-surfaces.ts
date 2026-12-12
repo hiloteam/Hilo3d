@@ -12,7 +12,7 @@ import {
     type WeightedBlendedTransparencyOptions
 } from 'hilo3d';
 
-/** Unreleased source API: portable projected surfaces and explicitly opted-in smoke composition. */
+/** Alpha.10 API: portable projected surfaces and explicitly opted-in smoke composition. */
 export function projectedSurfaces(atlas: Texture): {
     readonly projector: DecalProjector;
     readonly receiver: PBRMaterial;
@@ -39,7 +39,7 @@ export function projectedSurfaces(atlas: Texture): {
     return { projector, receiver, smoke, pipeline };
 }
 
-/** Unreleased MAT1: ordinary PBR materials share one portable HDR diffusion pipeline. */
+/** Alpha.10 MAT1: ordinary PBR materials share one portable HDR diffusion pipeline. */
 export function clothThinAndSubsurface(): {
     readonly cloth: PBRMaterial;
     readonly thinSheet: PBRMaterial;
