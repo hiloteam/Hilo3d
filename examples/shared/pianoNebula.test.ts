@@ -68,8 +68,8 @@ async function renderNebula(backend: 'webgl2' | 'webgpu'): Promise<NebulaFrames>
         colorAttachments: [{ format: 'rgba8unorm' }],
         depthStencilAttachment: false
     });
-    const read = async (seconds: number, energy = 0): Promise<Uint8Array> => {
-        nebula.update(seconds, energy);
+    const read = async (seconds: number, energy = 0, focusX?: number): Promise<Uint8Array> => {
+        nebula.update(seconds, energy, focusX);
         stage.renderer.renderToTarget(target, stage, camera);
         await stage.renderer.waitForIdle();
         const result = await target.readColorAttachment();
@@ -108,6 +108,20 @@ async function renderNebula(backend: 'webgl2' | 'webgpu'): Promise<NebulaFrames>
             meanBrightness(idle),
             `${backend} the same clouds remain dark until notes illuminate them`
         ).toBeLessThan(meanBrightness(initial) * 0.5);
+
+        // Moving the musical focus alone must illuminate the corresponding side of the sky.
+        const left = await read(0, 1, 0.28);
+        const right = await read(0, 1, 0.72);
+        const blueGain = (a: Uint8Array, b: Uint8Array, column: number): number => {
+            let gain = 0;
+            for (let y = 0; y < HEIGHT / 2; y++) {
+                const offset = (y * WIDTH + column) * 4 + 2;
+                gain += (a[offset] ?? 0) - (b[offset] ?? 0);
+            }
+            return gain / (HEIGHT / 2);
+        };
+        expect(blueGain(left, right, 18)).toBeGreaterThan(20);
+        expect(blueGain(right, left, 46)).toBeGreaterThan(20);
 
         nebula.setEnabled(false);
         const disabled = await read(30);

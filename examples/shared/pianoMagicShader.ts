@@ -63,7 +63,7 @@ void main() {
     float time = u_flow.x * (0.56 + velocity * 0.16);
     float phase = seed * 6.2831853;
     float x = v_texcoord0.x - 0.5;
-    float rising = height * 5.2 - time;
+    float rising = height * 4.8 - time;
     vec2 p = vec2(x * 3.7 + seed * 19.0, rising + seed * 8.3);
     // Six low-frequency noise evaluations shape the volume. Two finer samples reveal crests.
     float flow = plumeFbm(p);
@@ -71,9 +71,9 @@ void main() {
     float detail = plumeNoise(p * vec2(2.7, 1.8) + (flow - 0.5) * 1.4);
     float crestNoise = plumeNoise(vec2(x * 8.7 + seed * 31.0, rising * 2.3 + 4.1));
     float curl = sin(rising * 1.75 + phase);
-    float center = curl * (0.018 + height * 0.115) + (flow - 0.48) * height * 0.46;
+    float center = curl * (0.018 + height * 0.148) + (flow - 0.48) * height * 0.41;
     float distance = x - center;
-    float swell = 0.072 + height * 0.11 + fold * 0.095;
+    float swell = 0.055 + height * 0.105 + fold * 0.095;
     float body = exp(-distance * distance / (swell * swell));
     float billow = smoothstep(0.22, 0.76, flow * 0.56 + fold * 0.44);
     float cloud = body * (0.19 + billow * 0.74) * (0.76 + detail * 0.24);
@@ -89,18 +89,28 @@ void main() {
     float foldLight = (nearLight * 0.64 + farLight * 0.28) * billow * (0.32 + detail * 0.68);
     float crest = nearLight * nearLight * smoothstep(0.64, 0.86, crestNoise);
     crest *= smoothstep(0.47, 0.79, detail) * billow;
-    float hotBase = exp(-x * x * 240.0) * exp(-height * 12.0);
+    float hotBase = exp(-x * x * 240.0) * exp(-height * 10.0);
+    // Two twisting, tapered caustics ride along the crests of the same fluid.
+    // The thin edge and its soft skirt share a distance field.
+    float winding = sin(height * 10.8 + phase - time * 1.7);
+    float silk = distance + winding * (0.015 + height * 0.16) + (fold-0.5)*0.09;
+    float curlEdge = distance - winding * (0.02 + height*0.10) + (flow-0.5)*0.08;
+    float fine = exp2(-abs(silk) * 205.0) + 0.34 * exp2(-abs(silk) * 52.0);
+    float crossing = exp2(-abs(curlEdge) * 133.0);
+    float ribbon = (fine + 0.53 * crossing) * (0.15 + detail*detail*1.9);
 
     float sides = 1.0 - smoothstep(0.30, 0.475, abs(x));
     float tip = 1.0 - smoothstep(max(0.015, head - 0.30), head, height);
     float base = smoothstep(0.0, 0.022, height);
     float envelope = sides * tip * base * intensity;
-    float density = cloud * 0.68 + foldLight * 0.48 + crest * 0.22 + hotBase * 0.3;
-    vec3 deepBlue = mix(vec3(0.018, 0.062, 0.23), vec3(0.027, 0.115, 0.38), fold);
+    float density = cloud * 0.68 + foldLight * 0.48 + crest * 0.22 + hotBase * 0.3 + ribbon;
+    float iridescence = smoothstep(0.18,0.96, height + (seed-0.5)*0.48);
+    vec3 deepBlue = mix(vec3(0.008, 0.083, 0.40), vec3(0.115, 0.045, 0.55), iridescence);
     vec3 radiance = deepBlue * cloud;
-    radiance += mix(vec3(0.028, 0.22, 0.58), vec3(0.10, 0.48, 0.86), detail) * foldLight;
+    radiance += mix(vec3(0.024, 0.34, 1.06), vec3(0.12, 0.68, 1.42), detail) * foldLight;
     radiance += vec3(0.42, 0.86, 1.12) * crest * 0.78;
-    radiance += vec3(0.038, 0.25, 0.50) * hotBase;
+    radiance += vec3(0.12, 0.78, 1.65) * hotBase;
+    radiance += mix(vec3(0.09, 0.92, 2.3),vec3(0.59,0.53,2.5),iridescence) * ribbon;
     // RGB already contains density and coverage; the material uses ONE + ONE blending.
     fragmentColor = vec4(radiance * envelope, clamp(density * envelope, 0.0, 1.0));
 }`;
@@ -116,7 +126,7 @@ export function createMagicPlumeMaterial(): MagicPlumeMaterial {
     const parameters = new Float32Array(4);
     frame.set('u_flow', parameters);
     const material = new H.ShaderMaterial({
-        sourceRevision: 'piano-magic-plume-v2',
+        sourceRevision: 'piano-magic-plume-v3',
         vs: PIANO_MAGIC_PLUME_VERTEX_SOURCE,
         fs: PIANO_MAGIC_PLUME_FRAGMENT_SOURCE,
         attributes: {
