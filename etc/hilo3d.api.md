@@ -325,7 +325,7 @@ export class AutoExposure implements ForwardRenderPipelineFeature {
     readonly requirements: Readonly<{
         sampledSceneColor: true;
         sampledDepth: false;
-        requiredCapabilities: readonly ("compute-pass" | "storage-buffer" | "storage-texture")[];
+        requiredCapabilities: readonly ("storage-buffer" | "storage-texture" | "compute-pass")[];
         requiredTextureFormats: readonly (Readonly<{
             format: "rgba16float";
             use: "filterable-sampled";
@@ -549,6 +549,7 @@ export class BasicMaterial extends MaterialInstance {
     // (undocumented)
     get refractRatio(): number;
     set refractRatio(value: number);
+    setWindTime(seconds: number, previousSeconds?: number): void;
     // (undocumented)
     get shininess(): number;
     set shininess(value: number);
@@ -558,6 +559,8 @@ export class BasicMaterial extends MaterialInstance {
     readonly specularEnvMap: MaterialTexture | null;
     // (undocumented)
     readonly specularEnvMatrix: Matrix4 | null;
+    // @internal
+    readonly vertexDisplacement: number;
 }
 
 // @public (undocumented)
@@ -590,6 +593,13 @@ export interface BasicMaterialParameters extends MaterialInstanceParameters {
     readonly specularEnvMatrix?: Matrix4 | null;
     // (undocumented)
     readonly state?: Partial<Readonly<MaterialPipelineState>>;
+    readonly terrainMaps?: readonly [
+    MaterialTextureSlotInput,
+    MaterialTextureSlotInput,
+    MaterialTextureSlotInput
+    ];
+    readonly toon?: Readonly<ToonShadingOptions>;
+    readonly wind?: Readonly<FoliageWindOptions>;
 }
 
 // @public (undocumented)
@@ -947,6 +957,37 @@ export interface CellLightingTriangle {
     readonly c: BakedLightingVec3;
     // (undocumented)
     readonly emission?: BakedLightingVec3;
+}
+
+// @public
+export class CinematicLens implements ForwardRenderPipelineFeature {
+    constructor(options?: Readonly<CinematicLensOptions>);
+    create(): ForwardRenderPipelineFeatureRuntime;
+    enabled: boolean;
+    evaluate(x: number, y: number, z: number): Readonly<Required<LensSettings>>;
+    focusDistance: number | null;
+    readonly injectionPoint: "before-post-process";
+    readonly name = "cinematic-lens";
+    readonly requirements: {
+        readonly sampledSceneColor: true;
+        readonly sampledDepth: true;
+        readonly requiredTextureFormats: readonly [{
+            readonly format: "rgba16float";
+            readonly use: "color-attachment";
+        }, {
+            readonly format: "rgba16float";
+            readonly use: "filterable-sampled";
+        }];
+    };
+}
+
+// @public
+export interface CinematicLensOptions extends LensSettings {
+    readonly atmosphere?: readonly [number, number, number, number, number];
+    readonly ink?: readonly [number, number, number];
+    readonly lut?: Texture<Uint8Array>;
+    readonly samples?: 8 | 12 | 20;
+    readonly volumes?: readonly LensVolume[];
 }
 
 // @public
@@ -1917,6 +1958,9 @@ export const constants: {
     readonly ZERO: 0;
 };
 
+// @public
+export function createColorLUT(size: number, rgb: Float32Array): Texture<Uint8Array>;
+
 // @public (undocumented)
 export function createEmptyGLTFRoot(): GLTFRoot;
 
@@ -2355,6 +2399,14 @@ export interface FogParameters {
 }
 
 // @public
+export interface FoliageWindOptions {
+    readonly amplitude: number;
+    readonly direction?: number;
+    readonly speed?: number;
+    readonly wavelength?: number;
+}
+
+// @public
 export interface ForwardRenderFeatureContext {
     readonly cullingResults: CullingResultsHandle;
     readonly pipeline: RenderPipelineContext;
@@ -2371,7 +2423,7 @@ export interface ForwardRenderFeatureRequirements extends RenderPipelineRequirem
 }
 
 // @public
-export type ForwardRenderInjectionPoint = 'before-shadow' | 'after-shadow' | 'before-opaque' | 'after-opaque' | 'before-transparent' | 'after-transparent' | 'before-post-process' | 'after-post-process' | 'before-output';
+export type ForwardRenderInjectionPoint = 'before-shadow' | 'after-shadow' | 'before-opaque' | 'after-opaque' | 'before-transparent' | 'opaque-composite' | 'after-transparent' | 'before-post-process' | 'after-post-process' | 'before-output';
 
 // @public
 export class ForwardRenderPipelineFactory implements RenderPipelineFactory {
@@ -2410,6 +2462,7 @@ export interface ForwardRenderPipelineFeatureRuntime {
     getSceneScale?(): number;
     record(context: ForwardRenderFeatureContext): unknown;
     recordRenderGraphTimeline?(snapshot: Readonly<RenderGraphTimelineSnapshot>): void | Promise<void>;
+    recordViews?(context: RenderPipelineContext): unknown;
     requiresSampledDepth?(context: RenderPipelineContext): boolean;
     requiresSplitScene?(context: RenderPipelineContext): boolean;
     readonly usesRenderGraphTimeline?: boolean;
@@ -3855,6 +3908,25 @@ export type HDRLoadRequest = BasicLoadRequest & LoaderTextureOptions<Float32Arra
 };
 
 // @public
+export class HeightfieldTerrain {
+    constructor(options: Readonly<HeightfieldTerrainOptions>);
+    heightAt(x: number, z: number): number;
+    readonly root: Node_2;
+    scatter(options: Readonly<VegetationScatterOptions>): number;
+    updateLOD(eye: Pick<Vector3, 'x' | 'z'>): number;
+}
+
+// @public
+export interface HeightfieldTerrainOptions {
+    readonly heights: Float32Array;
+    readonly layers: readonly TerrainLayer[];
+    readonly lodDistances?: readonly number[];
+    readonly material?: MaterialInstance;
+    readonly size: number;
+    readonly tileCells?: number;
+}
+
+// @public
 export class HiloEvent<Detail = unknown> implements DispatchEvent {
     constructor(type: string, target: unknown, detail?: Detail);
     // (undocumented)
@@ -3964,6 +4036,30 @@ export interface LazyTextureParameters extends TextureParameters {
     resType?: string;
     // (undocumented)
     src?: string;
+}
+
+// @public
+export interface LensSettings {
+    readonly aberration?: number;
+    readonly aperture?: number;
+    readonly exposure?: number;
+    readonly flare?: number;
+    readonly focusDistance?: number;
+    readonly focusRange?: number;
+    readonly grain?: number;
+    readonly haze?: number;
+    readonly lutStrength?: number;
+    readonly outline?: number;
+    readonly shutter?: number;
+}
+
+// @public
+export interface LensVolume {
+    readonly fade: number;
+    readonly max: readonly [number, number, number];
+    readonly min: readonly [number, number, number];
+    readonly settings: Readonly<LensSettings>;
+    readonly weight?: number;
 }
 
 // @public
@@ -4588,6 +4684,8 @@ export class MaterialInstance {
     readonly uniforms: MaterialBindingMap;
     // (undocumented)
     userData: unknown;
+    // @internal
+    readonly vertexDisplacement: number;
 }
 
 // @public (undocumented)
@@ -6251,10 +6349,12 @@ export interface PostProcessRenderPipelineOptions {
     readonly colorUber?: Readonly<ColorUberOptions>;
     readonly features?: readonly ForwardRenderPipelineFeature[];
     readonly groundTruthAmbientOcclusion?: Readonly<GroundTruthAmbientOcclusionOptions> | false;
+    readonly lens?: CinematicLens;
     readonly opaqueTexture?: boolean;
     readonly screenSpaceGlobalIllumination?: Readonly<ScreenSpaceGlobalIlluminationOptions> | false;
     readonly subsurfaceScattering?: Readonly<SubsurfaceScatteringOptions> | false;
     readonly temporalAA?: Readonly<TemporalAAOptions> | false;
+    readonly water?: WaterSurface;
 }
 
 // @public (undocumented)
@@ -9349,6 +9449,12 @@ export interface TemporalAAOptions {
 }
 
 // @public
+export interface TerrainLayer {
+    readonly color: readonly [number, number, number];
+    readonly weight: (x: number, z: number, height: number, slope: number) => number;
+}
+
+// @public
 export class Text2D extends Sprite {
     constructor(params?: Text2DParameters);
     // (undocumented)
@@ -9620,6 +9726,16 @@ export class Ticker {
 
 // @public
 export type ToneMappingMode = 'pbr-neutral' | 'aces' | 'reinhard' | 'filmic' | 'none';
+
+// @public
+export interface ToonShadingOptions {
+    readonly bands?: number;
+    readonly matcap?: Texture<unknown>;
+    readonly rim?: Color;
+    readonly rimPower?: number;
+    readonly shade?: Color;
+    readonly softness?: number;
+}
 
 // @public (undocumented)
 export type Triangle = readonly [ArrayLike<number>, ArrayLike<number>, ArrayLike<number>];
@@ -10160,6 +10276,20 @@ export class Vector4 {
     set z(value: number);
 }
 
+// @public
+export interface VegetationScatterOptions {
+    readonly castShadows?: boolean;
+    readonly count: number;
+    readonly density?: (x: number, z: number, height: number, slope: number) => number;
+    readonly geometry: Geometry;
+    readonly material: MaterialInstance;
+    readonly maxDistance?: number;
+    readonly scale?: readonly [number, number];
+    readonly seed: number;
+    readonly thinDistance?: number;
+    readonly tint?: readonly [number, number, number];
+}
+
 // @public (undocumented)
 export const version: string;
 
@@ -10244,6 +10374,46 @@ export interface VolumetricSphereFogVolume {
     readonly edgeFalloff?: number;
     readonly radius: number;
     readonly shape: 'sphere';
+}
+
+// @public
+export class WaterSurface implements ForwardRenderPipelineFeature {
+    constructor(options?: Readonly<WaterSurfaceOptions>);
+    create(context: RenderPipelineCreateContext): ForwardRenderPipelineFeatureRuntime;
+    enabled: boolean;
+    readonly injectionPoint: "opaque-composite";
+    readonly name = "water-surface";
+    readonly requirements: {
+        readonly requiredTextureFormats: readonly [{
+            readonly format: "rgba16float";
+            readonly use: "color-attachment";
+        }, {
+            readonly format: "rgba16float";
+            readonly use: "filterable-sampled";
+        }, {
+            readonly format: "depth32float";
+            readonly use: "depth-stencil-attachment";
+        }];
+        readonly sampledSceneColor: true;
+        readonly sampledDepth: true;
+    };
+    time: number;
+}
+
+// @public
+export interface WaterSurfaceOptions {
+    readonly absorption?: number;
+    readonly amplitude?: number;
+    readonly caustics?: number;
+    readonly deep?: readonly [number, number, number];
+    readonly distortion?: number;
+    readonly level?: number;
+    readonly reflectionLayers?: number;
+    readonly reflectionSize?: number;
+    readonly reflectivity?: number;
+    readonly region?: readonly [number, number, number, number];
+    readonly shallow?: readonly [number, number, number];
+    readonly sun?: readonly [number, number, number, number];
 }
 
 // @public (undocumented)

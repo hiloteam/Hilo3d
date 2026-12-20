@@ -74,6 +74,7 @@ export type ForwardRenderInjectionPoint =
     | 'before-opaque'
     | 'after-opaque'
     | 'before-transparent'
+    | 'opaque-composite'
     | 'after-transparent'
     | 'before-post-process'
     | 'after-post-process'
@@ -106,6 +107,8 @@ export interface ForwardRenderFeatureRequirements extends RenderPipelineRequirem
  * Callbacks are synchronous except for the optional timeline observer.
  */
 export interface ForwardRenderPipelineFeatureRuntime {
+    /** Record auxiliary views before the main cull. The parent context is suspended in each view. */
+    recordViews?(context: RenderPipelineContext): unknown;
     /** Request sampled scene depth for this frame before Forward allocates its attachments. */
     requiresSampledDepth?(context: RenderPipelineContext): boolean;
     /**
@@ -358,6 +361,7 @@ const INJECTION_POINTS: readonly ForwardRenderInjectionPoint[] = Object.freeze([
     'before-opaque',
     'after-opaque',
     'before-transparent',
+    'opaque-composite',
     'after-transparent',
     'before-post-process',
     'after-post-process',
@@ -376,14 +380,16 @@ function injectionPointIndex(point: ForwardRenderInjectionPoint): number {
             return 3;
         case 'before-transparent':
             return 4;
-        case 'after-transparent':
+        case 'opaque-composite':
             return 5;
-        case 'before-post-process':
+        case 'after-transparent':
             return 6;
-        case 'after-post-process':
+        case 'before-post-process':
             return 7;
-        case 'before-output':
+        case 'after-post-process':
             return 8;
+        case 'before-output':
+            return 9;
     }
 }
 
@@ -954,6 +960,7 @@ function validateFeatureRuntime(
         );
     }
     for (const hook of [
+        'recordViews',
         'requiresSampledDepth',
         'requiresSplitScene',
         'frameSubmitted',
@@ -989,6 +996,7 @@ class ScriptableForwardRenderPipeline implements RenderPipeline {
     readonly name = 'forward';
     readonly usesRenderGraphTimeline: boolean;
     readonly #groups: CompiledFeature[][] = INJECTION_POINTS.map(() => []);
+    readonly #viewCallbacks: ((context: RenderPipelineContext) => unknown)[] = [];
     readonly #requirementCallbacks: CompiledRequirementCallback[] = [];
     readonly #sceneScaleCallbacks: CompiledSceneScaleCallback[] = [];
     readonly #submittedCallbacks: CompiledFeatureCallback<number>[] = [];
@@ -1142,6 +1150,7 @@ class ScriptableForwardRenderPipeline implements RenderPipeline {
                 runtime
             });
             compiled.push(entry);
+            if (runtime.recordViews) this.#viewCallbacks.push(runtime.recordViews.bind(runtime));
             const requiresSampledDepth = runtime.requiresSampledDepth?.bind(runtime);
             if (requiresSampledDepth !== undefined)
                 this.#requirementCallbacks.push({
@@ -1188,7 +1197,8 @@ class ScriptableForwardRenderPipeline implements RenderPipeline {
             splitScene ||= feature.requirements.splitScene ?? false;
             if (
                 (feature.injectionPoint === 'after-opaque' ||
-                    feature.injectionPoint === 'before-transparent') &&
+                    feature.injectionPoint === 'before-transparent' ||
+                    feature.injectionPoint === 'opaque-composite') &&
                 requiresSplitScene === undefined
             ) {
                 unconditionalBoundaryFeature = true;
@@ -1196,7 +1206,8 @@ class ScriptableForwardRenderPipeline implements RenderPipeline {
             if (
                 feature.requirements.sampledSceneColor &&
                 (feature.injectionPoint === 'after-opaque' ||
-                    feature.injectionPoint === 'before-transparent')
+                    feature.injectionPoint === 'before-transparent' ||
+                    feature.injectionPoint === 'opaque-composite')
             ) {
                 samplesBetweenQueues = true;
             }
@@ -1237,6 +1248,8 @@ class ScriptableForwardRenderPipeline implements RenderPipeline {
     record(context: RenderPipelineContext): void {
         if (this.#destroyed) throw new Error('Forward render pipeline is destroyed');
         this.resolveSceneScale();
+        for (const record of this.#viewCallbacks)
+            assertSynchronousResult('recordViews()', record(context));
         const output = context.graph.importOutput();
         const colorCount = output.colorAttachmentCount;
         if (this.#requiresSampledColor && colorCount === 0) {
@@ -1326,6 +1339,9 @@ class ScriptableForwardRenderPipeline implements RenderPipeline {
                         this.#featureState.replaceDepthForComposition(stableDepth);
                         this.#stableTransparentDepth.recordGPUOpaque(context, stableDepth);
                     }
+                    this.recordFeatureGroup('opaque-composite');
+                    if (this.#featureState.currentColorEncoding !== 'linear')
+                        throw new Error('Opaque composition requires linear scene color');
                     const opaqueTexture = this.#opaqueTextureEnabled
                         ? this.recordOpaqueTexture(context)
                         : null;

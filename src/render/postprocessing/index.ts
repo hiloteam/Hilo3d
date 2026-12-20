@@ -1,4 +1,12 @@
 export { Bloom, type BloomOptions } from './Bloom';
+export { WaterSurface, type WaterSurfaceOptions } from './WaterSurface';
+export {
+    CinematicLens,
+    createColorLUT,
+    type LensSettings,
+    type LensVolume,
+    type CinematicLensOptions
+} from './CinematicLens';
 export { SubsurfaceScattering, type SubsurfaceScatteringOptions } from './SubsurfaceScattering';
 export {
     AutoExposure,

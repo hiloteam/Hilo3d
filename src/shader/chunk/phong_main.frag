@@ -3,7 +3,14 @@
     vec3 lightAmbient = vec3(0, 0, 0);
     vec3 viewPos = vec3(0, 0, 0);
 
-    #ifdef HILO_AMBIENT_MAP
+    #if defined(HILO_TERRAIN_MAPS) && defined(HILO_HAS_COLOR)
+        vec3 weights = max(v_color.rgb,vec3(0.0));
+        weights /= max(dot(weights,vec3(1.0)),0.0001);
+        diffuse.rgb = diffuse.rgb * weights.r
+            + HILO_TEXTURE_2D(u_ambient, HILO_AMBIENT_MAP).rgb * weights.g
+            + HILO_TEXTURE_2D(u_emission, HILO_EMISSION_MAP).rgb * weights.b;
+        lightAmbient = diffuse.rgb;
+    #elif defined(HILO_AMBIENT_MAP)
         lightAmbient = HILO_TEXTURE_2D(u_ambient, HILO_AMBIENT_MAP).rgb;
     #else
         lightAmbient = diffuse.rgb;
@@ -11,14 +18,19 @@
 
     #ifdef HILO_HAS_SPECULAR
         vec3 lightSpecular = vec3(0, 0, 0);
-        #ifdef HILO_SPECULAR_MAP
+        #ifdef HILO_TOON_MATCAP
+            vec2 captureUV = normal.xy * vec2(0.5, -0.5) + 0.5;
+            vec4 specular = hiloMaterialSample(texture(u_specular, hiloTextureUV(captureUV)), HILO_SPECULAR_MAP);
+        #elif defined(HILO_SPECULAR_MAP)
             vec4 specular = HILO_TEXTURE_2D(u_specular, HILO_SPECULAR_MAP);
         #else
             vec4 specular = u_specularColor;
         #endif
     #endif
     
-    #ifdef HILO_EMISSION_MAP
+    #ifdef HILO_TERRAIN_MAPS
+        vec4 emission = vec4(0.0);
+    #elif defined(HILO_EMISSION_MAP)
         vec4 emission = HILO_TEXTURE_2D(u_emission, HILO_EMISSION_MAP);
     #else
         vec4 emission = u_emissionColor;
@@ -136,6 +148,18 @@
         }
     #endif
 
+    #ifdef HILO_TOON
+        lightDiffuse = toonIrradiance(lightDiffuse);
+        color.rgb *= mix(u_toonShade.rgb, vec3(1.0), clamp(max(lightDiffuse.r, max(lightDiffuse.g, lightDiffuse.b)), 0.0, 1.0));
+        float rim = pow(1.0 - clamp(dot(normal, normalize(-v_fragPos)), 0.0, 1.0), u_toonRim.w);
+        color.rgb += u_toonRim.rgb * rim;
+        #ifdef HILO_HAS_SPECULAR
+            lightSpecular = smoothstep(vec3(0.42), vec3(0.55), lightSpecular);
+            #ifdef HILO_TOON_MATCAP
+                lightSpecular += vec3(1.0);
+            #endif
+        #endif
+    #endif
     color.rgb += lightDiffuse * diffuse.rgb;
     #ifdef HILO_HAS_SPECULAR
         color.rgb += lightSpecular * specular.rgb;

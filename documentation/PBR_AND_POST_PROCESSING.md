@@ -271,6 +271,9 @@ resolve 之后组合，不写入当前体积 history。完整数据、screen-spa
 
 ## 内置 Bloom
 
+在透明绘制和 Bloom 之间，`PostProcessRenderPipelineFactory.lens`
+可以读取 HDR 颜色、深度与已有运动向量，在一个全屏 pass 内完成景深、快门模糊、屏幕轮廓、线性色彩立方体和相机区域混合。配置方式见[风栖湖](./OUTDOOR_RENDERING.md)。
+
 `Bloom` 是 `after-transparent` forward feature，在线性 `rgba16float` scene color 上执行：
 
 1. soft-knee threshold 与 firefly clamp；

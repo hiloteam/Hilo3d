@@ -57,9 +57,16 @@ The injection points, in order, are:
 
 1. `before-shadow`, `after-shadow`;
 2. `before-opaque`, `after-opaque`;
-3. `before-transparent`, `after-transparent`;
+3. `before-transparent`, `opaque-composite`, `after-transparent`;
 4. `before-post-process`, `after-post-process`;
 5. `before-output`.
+
+The optional synchronous `recordViews(context)` runtime hook runs before parent culling. Use
+`context.recordView()` there to record auxiliary draws against a separate target. The parent is
+suspended during that callback. The `opaque-composite` injection runs after any stable transparent
+depth rebuild and before the opaque refraction copy, weighted transparency and sorted drawing.
+Replacements at this point must remain linear. [Planar water](./OUTDOOR_RENDERING.md) uses both
+boundaries and records mirror and main passes in the same submission.
 
 Each feature declares sampled color/depth, split-scene and device requirements before recording.
 Runtime depth/split requests and scene scale use the public runtime hooks. A feature may replace

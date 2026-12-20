@@ -40,9 +40,9 @@ const examplesDirectory = fileURLToPath(new URL('../../examples/', import.meta.u
 const repositoryRoot = fileURLToPath(new URL('../../', import.meta.url));
 // Reviewed totals live in this contract. Browser tests derive their expectations from the catalog.
 const REVIEWED_CATALOG = {
-    scenes: 84,
+    scenes: 85,
     galleries: 2,
-    featured: 24,
+    featured: 25,
     webgl2Only: 1,
     webgpuOnly: 17
 } as const;
@@ -479,6 +479,7 @@ describe('example release matrix contract', () => {
         ]);
         expect(NON_RENDERING_EXAMPLE_PATHS).toEqual([]);
         expect(DEDICATED_RELEASE_TEST_EXAMPLE_PATHS).toEqual([
+            'windmere.html',
             'meshlet_strata.html',
             'tidepost_harbor.html',
             'mat1_soft_matter.html',
@@ -569,6 +570,7 @@ describe('example release matrix contract', () => {
             'gaussian_splatting.html': { test: '1' },
             'live2d.html': { test: '1' },
             'tidepost_harbor.html': { test: '1' },
+            'windmere.html': { test: '1' },
             'mat1_soft_matter.html': { test: '1' },
             'cascaded_shadows.html': { test: '1' },
             'clustered_forward_plus_lumen.html': { test: '1' },

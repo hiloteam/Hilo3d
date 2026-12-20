@@ -107,6 +107,7 @@ export const HIGHLIGHT_IDS: readonly string[] = [
     'particle_gpu_nebula',
     'pointLight',
     'audio_piano',
+    'windmere',
     'raycast',
     'rain_tea_garden',
     'physics/rapier_character',
@@ -143,6 +144,14 @@ interface ExampleDefinition {
 
 /** Reviewed metadata for every example; HTML discovery remains the page source of truth. */
 const EXAMPLE_DEFINITIONS: Readonly<Record<string, ExampleDefinition>> = {
+    'windmere.html': {
+        title: 'Windmere / 风栖湖',
+        description:
+            'Visit a windmill village, focus on the fox or dive below the lake to compare planar reflections, wind-driven vegetation, toon lighting and cinematic lens volumes.',
+        category: 'post-processing',
+        keywords:
+            'water terrain foliage toon wind grass depth of field LUT motion blur 湖水 地形 植被 景深'
+    },
     'tidepost_harbor.html': {
         title: 'Tidepost Harbor / 潮汐邮港',
         description:

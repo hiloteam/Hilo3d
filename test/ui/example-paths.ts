@@ -46,6 +46,7 @@ export const WEBGPU_ONLY_EXAMPLE_PATHS = [
 ] as const;
 export const NON_RENDERING_EXAMPLE_PATHS = [] as const;
 export const DEDICATED_RELEASE_TEST_EXAMPLE_PATHS = [
+    'windmere.html',
     'meshlet_strata.html',
     'tidepost_harbor.html',
     'mat1_soft_matter.html',
@@ -75,6 +76,7 @@ export const EXAMPLE_QUERY_PARAMETERS: Readonly<
     'gaussian_splatting.html': { test: '1' },
     'live2d.html': { test: '1' },
     'tidepost_harbor.html': { test: '1' },
+    'windmere.html': { test: '1' },
     'mat1_soft_matter.html': { test: '1' },
     'cascaded_shadows.html': { test: '1' },
     'clustered_forward_plus_lumen.html': { test: '1' },

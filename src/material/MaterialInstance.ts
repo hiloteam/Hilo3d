@@ -258,6 +258,9 @@ export class MaterialInstance {
         if (initializeBindings) this.initializeBindings();
     }
 
+    /** @internal Conservative world-space padding for vertex deformation. */
+    readonly vertexDisplacement: number = 0;
+
     /** Monotonic instance-data revision observed independently by each renderer. */
     get revision(): number {
         return this.#revision;

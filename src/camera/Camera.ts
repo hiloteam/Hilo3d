@@ -284,9 +284,11 @@ class Camera extends Node {
         const geometry = mesh.geometry;
         if (geometry) {
             const sphere = geometry.getSphereBounds(mesh.worldMatrix);
-            if (this._frustum.intersectsSphere(sphere)) {
-                return true;
-            }
+            const padding = mesh.material?.vertexDisplacement ?? 0;
+            if (padding === 0) return this._frustum.intersectsSphere(sphere);
+            tempSphere.copy(sphere);
+            tempSphere.radius += padding;
+            return this._frustum.intersectsSphere(tempSphere);
         }
         return false;
     }

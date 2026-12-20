@@ -221,6 +221,20 @@ export class ShadowCasterBounds {
                 this.transformBounds(this.#morphed, this.#matrix, result);
             }
         }
+        const displacement = mesh.material?.vertexDisplacement ?? 0;
+        if (displacement > 0) {
+            // Map the world-space wind sphere back to local intervals before slice culling.
+            const inverse = this.#matrix.invert(mesh.worldMatrix).elements;
+            const dx = displacement * Math.hypot(inverse[0], inverse[4], inverse[8]);
+            const dy = displacement * Math.hypot(inverse[1], inverse[5], inverse[9]);
+            const dz = displacement * Math.hypot(inverse[2], inverse[6], inverse[10]);
+            result.xMin -= dx;
+            result.xMax += dx;
+            result.yMin -= dy;
+            result.yMax += dy;
+            result.zMin -= dz;
+            result.zMax += dz;
+        }
         if (
             !Number.isFinite(result.xMin) ||
             !Number.isFinite(result.xMax) ||

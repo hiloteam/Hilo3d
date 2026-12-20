@@ -92,6 +92,12 @@ export {
     type PerspectiveCameraParameters
 } from './camera/PerspectiveCamera';
 export { default as OrbitControls, type OrbitControlsOptions } from './controls/OrbitControls';
+export {
+    HeightfieldTerrain,
+    type HeightfieldTerrainOptions,
+    type TerrainLayer,
+    type VegetationScatterOptions
+} from './geometry/HeightfieldTerrain';
 
 export {
     default as BoxGeometry,
@@ -407,6 +413,8 @@ export {
     type BasicLightType,
     default as BasicMaterial,
     type BasicMaterialParameters,
+    type ToonShadingOptions,
+    type FoliageWindOptions,
     type MaterialColorOrTextureInput
 } from './material/BasicMaterial';
 export {

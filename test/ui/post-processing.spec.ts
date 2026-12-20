@@ -15,6 +15,89 @@ import {
 } from './render-health';
 
 const backends = ['webgl2', 'webgpu'] as const;
+
+for (const backend of backends) {
+    test(`Windmere renders water, vegetation and cinematic focus across camera cuts @${backend}`, async ({
+        page
+    }, testInfo) => {
+        test.setTimeout(180_000);
+        await installRenderHealthProbe(page);
+        const failures = await installPageFailureMonitor(page);
+        try {
+            await page.setViewportSize({ width: 800, height: 500 });
+            await page.goto(`/examples/windmere.html?backend=${backend}&test=1`, {
+                waitUntil: 'domcontentloaded'
+            });
+            await expect(page.locator('body')).toHaveAttribute('data-ready', 'true', {
+                timeout: 60000
+            });
+            await page.locator('#play').click();
+            const capture = (): Promise<Buffer> =>
+                captureStableFrame(page, backend, {
+                    frames: 2,
+                    style: 'header,details,footer{visibility:hidden!important}'
+                });
+            const lake = await capture();
+            await testInfo.attach('Windmere lake', { body: lake, contentType: 'image/png' });
+            const before = await currentProgress(page, backend);
+            await page.locator('summary').click();
+            for (const name of ['water', 'grass', 'toon']) {
+                const toggle = page.locator(`#${name}`);
+                await toggle.uncheck();
+                const delta = compareCanvasPixels(lake, await capture());
+                expect(delta.changedPixelCount, name).toBeGreaterThan(4000);
+                expect(delta.meanChannelDelta, name).toBeGreaterThan(0.8);
+                await toggle.check();
+            }
+            await page.locator('summary').click();
+            await page.locator('[data-view=fox]').click();
+            const portrait = await capture();
+            expect(compareCanvasPixels(lake, portrait).meanChannelDelta).toBeGreaterThan(15);
+            await page.locator('summary').click();
+            await page.locator('#lens').uncheck();
+            expect(compareCanvasPixels(portrait, await capture()).meanChannelDelta).toBeGreaterThan(
+                2
+            );
+            await page.locator('#lens').check();
+            await page.locator('summary').click();
+            await page.locator('[data-view=dive]').click();
+            const dive = await capture();
+            expect(compareCanvasPixels(dive, lake).meanChannelDelta).toBeGreaterThan(15);
+            await expectActionProgress(page, backend, before, 'Camera controls submit real draws');
+            await page.setViewportSize({ width: 420, height: 656 });
+            await page.locator('[data-view=mill]').click();
+            await capture();
+            await page.evaluate(() =>
+                window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }))
+            );
+            await waitForStableAnimationFrames(page);
+            const suspended = await currentProgress(page, backend);
+            await waitForStableAnimationFrames(page);
+            expect(await currentProgress(page, backend)).toEqual(suspended);
+            await page.evaluate(() =>
+                window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
+            );
+            await expectActionProgress(
+                page,
+                backend,
+                suspended,
+                'Resume the lake after navigation'
+            );
+            await assertFinalGraphicsHealth(page, backend, 'Windmere graphics health');
+            await page.evaluate(() =>
+                window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false }))
+            );
+            await expect(page.locator('body')).toHaveAttribute('data-disposed', 'true');
+            await waitForStableAnimationFrames(page);
+            const disposed = await currentProgress(page, backend);
+            await waitForStableAnimationFrames(page);
+            expect(await currentProgress(page, backend)).toEqual(disposed);
+            failures.assertEmpty('Windmere rendering and teardown');
+        } finally {
+            await failures.dispose();
+        }
+    });
+}
 type LocalReflectionWindow = Window & {
     __HILO3D_LOCAL_REFLECTIONS__?: {
         probes: readonly {

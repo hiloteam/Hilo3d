@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="zh-CN">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width,initial-scale=1" />
+        <title>风栖湖 · Windmere</title>
+        <link rel="stylesheet" href="./windmere.css" />
+    </head>
+    <body>
+        <main id="container" aria-label="风栖湖三维场景"></main>
+        <header>
+            <svg
+                viewBox="0 0 56 52"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                aria-hidden="true"
+            >
+                <path
+                    d="M4 36h48m-42 6h35m-26 6h18M8 36l10-19 5 8L35 5l14 31M14 25l4 1 3-2m7-7 7 3 5-5M17 35l7-11"
+                />
+                <circle cx="12" cy="9" r="5" fill="currentColor" stroke="none" />
+            </svg>
+            <div>
+                <h1>风栖湖</h1>
+                <span>WINDMERE</span>
+            </div>
+        </header>
+        <details id="settings">
+            <summary>
+                <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.65"
+                    stroke-linecap="round"
+                    aria-hidden="true"
+                >
+                    <path d="M3 7h5m4 0h9M3 17h9m4 0h5" />
+                    <circle cx="10" cy="7" r="2.5" />
+                    <circle cx="14" cy="17" r="2.5" /></svg
+                >画面
+            </summary>
+            <section>
+                <label>湖水与倒影<input type="checkbox" id="water" checked /></label>
+                <label>风动植被<input type="checkbox" id="grass" checked /></label>
+                <label>卡通光照<input type="checkbox" id="toon" checked /></label>
+                <label>电影镜头<input type="checkbox" id="lens" checked /></label>
+                <label>焦距 <output id="meters">自动</output></label>
+                <input
+                    aria-label="对焦距离"
+                    type="range"
+                    min="0"
+                    max="40"
+                    value="0"
+                    step=".5"
+                    id="focus"
+                />
+                <small id="metrics"></small>
+            </section>
+        </details>
+        <footer>
+            <nav aria-label="镜头">
+                <button data-view="lake" aria-pressed="true">湖畔</button>
+                <button data-view="fox" aria-pressed="false">小狐</button>
+                <button data-view="mill" aria-pressed="false">风车</button>
+                <button data-view="dive" aria-pressed="false">水下</button>
+            </nav>
+            <button id="play" aria-label="暂停动画" title="暂停动画">
+                <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                    <path d="M5 4h3v12H5zm7 0h3v12h-3z" />
+                </svg>
+            </button>
+        </footer>
+        <script type="module" src="./windmere.ts"></script>
+    </body>
+</html>
