@@ -15,6 +15,7 @@ import {
     exampleRequestUrl,
     exampleRequiresRendering,
     exampleUsesDedicatedReleaseTest,
+    exampleUsesStableCapture,
     type ExampleBackend,
     type ExampleCompletionContract
 } from './example-paths';
@@ -811,17 +812,12 @@ async function expectVisibleCanvasPresentations(
     examplePath: string,
     backend: ExampleBackend
 ): Promise<void> {
-    if (
-        examplePath === 'audio_piano.html' ||
-        examplePath === 'quickStart.html' ||
-        examplePath === 'pointLight.html' ||
-        examplePath === 'shadow.html'
-    ) {
+    if (exampleUsesStableCapture(examplePath)) {
         // Fence the full-resolution scene before capture. HUD text must not let a
         // blank canvas pass the non-uniform pixel check.
         const png = await captureStableFrame(page, backend, {
             frames: 2,
-            style: '.pianoOverlay, .hilo3dStats, .demoControls { visibility: hidden !important; }'
+            style: 'body > :not(#container), .hilo3dStats { visibility: hidden !important; }'
         });
         expect(
             canvasPresentationsAreVisible([inspectCompositorPng(png, page.url())]),

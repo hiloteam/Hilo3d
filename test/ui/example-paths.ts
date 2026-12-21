@@ -64,15 +64,24 @@ export const DEDICATED_RELEASE_TEST_EXAMPLE_PATHS = [
     'shaderToy.html',
     ...PHYSICS_RELEASE_TEST_EXAMPLES.map(scene => scene.path)
 ] as const;
+// The generic gate must opt into frame pacing for the same scenes that it pauses
+// for compositor capture. Other test=1 pages can have their own capture protocol.
+const stableCaptureParameters = {
+    'animation.html': { test: '1' },
+    'areaLight.html': { test: '1' },
+    'audio_piano.html': { test: '1', quality: 'production' },
+    'geometry_primitives.html': { test: '1' },
+    'particle_collision_theatre.html': { test: '1' },
+    'quickStart.html': { test: '1' },
+    'pointLight.html': { test: '1' },
+    'shadow.html': { test: '1' }
+} as const;
 export const EXAMPLE_QUERY_PARAMETERS: Readonly<
     Partial<Record<string, Readonly<Record<string, string>>>>
 > = {
+    ...stableCaptureParameters,
     'meshlet_strata.html': { test: '1' },
     'loader/glTF_loader.html': { model: 'BoomBox' },
-    'audio_piano.html': { test: '1', quality: 'production' },
-    'quickStart.html': { test: '1' },
-    'pointLight.html': { test: '1' },
-    'shadow.html': { test: '1' },
     'gaussian_splatting.html': { test: '1' },
     'live2d.html': { test: '1' },
     'tidepost_harbor.html': { test: '1' },
@@ -133,6 +142,10 @@ export function exampleRequiresRendering(examplePath: string): boolean {
 
 export function exampleUsesDedicatedReleaseTest(examplePath: string): boolean {
     return dedicatedReleaseTestExamples.has(examplePath);
+}
+
+export function exampleUsesStableCapture(examplePath: string): boolean {
+    return Object.hasOwn(stableCaptureParameters, examplePath);
 }
 
 export function exampleRequestUrl(examplePath: string, backend: ExampleBackend): string {

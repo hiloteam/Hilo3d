@@ -24,7 +24,8 @@ import {
     exampleCases,
     examplePaths,
     exampleRequestUrl,
-    exampleUsesDedicatedReleaseTest
+    exampleUsesDedicatedReleaseTest,
+    exampleUsesStableCapture
 } from './example-paths';
 import {
     assertStableInstrumentationHealth,
@@ -563,7 +564,11 @@ describe('example release matrix contract', () => {
         expect(EXAMPLE_QUERY_PARAMETERS).toEqual({
             'meshlet_strata.html': { test: '1' },
             'loader/glTF_loader.html': { model: 'BoomBox' },
+            'animation.html': { test: '1' },
+            'areaLight.html': { test: '1' },
             'audio_piano.html': { test: '1', quality: 'production' },
+            'geometry_primitives.html': { test: '1' },
+            'particle_collision_theatre.html': { test: '1' },
             'quickStart.html': { test: '1' },
             'pointLight.html': { test: '1' },
             'shadow.html': { test: '1' },
@@ -588,6 +593,21 @@ describe('example release matrix contract', () => {
             'stormfront_observatory.html': { test: '1' },
             'temporal_aa_observatory.html': { test: '1' }
         });
+        for (const path of [
+            'animation.html',
+            'areaLight.html',
+            'audio_piano.html',
+            'geometry_primitives.html',
+            'particle_collision_theatre.html',
+            'pointLight.html',
+            'quickStart.html',
+            'shadow.html'
+        ]) {
+            expect(exampleUsesStableCapture(path), path).toBe(true);
+            expect(exampleUsesDedicatedReleaseTest(path), path).toBe(false);
+            expect(EXAMPLE_QUERY_PARAMETERS[path]?.['test'], path).toBe('1');
+        }
+        expect(exampleUsesStableCapture('windmere.html')).toBe(false);
         expect(exampleRequestUrl('glTFViewer/index.html', 'webgpu')).toBe(
             '/examples/glTFViewer/index.html?backend=webgpu&url=%2Fexamples%2Fmodels%2FTmall%2FTmall.gltf'
         );

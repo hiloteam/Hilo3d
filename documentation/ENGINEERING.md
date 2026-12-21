@@ -554,7 +554,11 @@ Primitives 子页面完成导航，再检查实际 Stage 的后端。独立的 `
 `test/ui/stable-capture.ts` 先确认真实 native draw，再暂停 ticker、等待 renderer
 submission 完成、采集 compositor 像素，并在 `finally`
 中恢复 ticker；queue 或截图失败也恢复。动画混合测试在稳定截图后操作动作与滑杆，验证绘制继续推进，并检查页面恢复和销毁。Quick
-Start、点光源和阴影示例按原分辨率截图，隐藏控制面板和统计文字后检查场景像素及后续绘制。Physics、CSM、Chromatic 与 NOCTURNE 钢琴共用此路径。钢琴的通用首帧门禁使用
+Start、点光源和阴影示例按原分辨率截图，隐藏控制面板和统计文字后检查场景像素及后续绘制。
+[CI #856](https://github.com/hiloteam/Hilo3d/actions/runs/50728612490/job/156539381980) 中，Geometry
+Primitives 的连续渲染使画布截图耗时约 25 秒，整个用例超过 60 秒。通用门禁将该页和同轮耗时超过 50 秒的动画混合、面光源、粒子碰撞页接入相同的稳定截图流程。
+`test/ui/example-paths.ts` 的 `stableCaptureParameters`
+同时选择测试参数和取图方式，保留原有超时、分辨率和原生绘制断言。Physics、CSM、Chromatic 与 NOCTURNE 钢琴共用此路径。钢琴的通用首帧门禁使用
 `?test=1&quality=production`
 保留正常渲染分辨率，在真实提交后稳定截图并检查 ticker 恢复后继续绘制；交互专项另验音频、特效像素与页面生命周期。钢琴的粒子年龄和指数衰减使用真实 elapsed
 time，慢帧不会延长松键后的光效；仅补发粒子的时间窗口限制为 100ms，避免停顿后集中补发。消散回归在松键后实际暂停渲染 3.3 秒，再检查恢复后的提交和像素，不替换时间或随机数。测试模式还通过
