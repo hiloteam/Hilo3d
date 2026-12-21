@@ -16,27 +16,28 @@ const lut = H.createColorLUT(16, rgb);
 const water = new H.WaterSurface({
     reflectionSize: compact ? 384 : 768,
     reflectionLayers: 1,
-    absorption: 0.95,
-    reflectivity: 1.44,
-    shallow: [0.065, 0.69, 0.61],
-    deep: [0.005, 0.19, 0.26],
-    sun: [-0.34, 0.29, -0.91, 4.4],
-    amplitude: 0.063,
-    distortion: 0.048
+    absorption: 0.78,
+    reflectivity: 1.26,
+    shallow: [0.09, 0.61, 0.51],
+    deep: [0.002, 0.145, 0.19],
+    sun: [-0.39, 0.25, -0.89, 2.35],
+    amplitude: 0.032,
+    caustics: 2.6,
+    distortion: 0.042
 });
 const lens = new H.CinematicLens({
     lut,
-    haze: 0.32,
+    haze: 0.115,
     atmosphere: [0.35, 0.61, 0.82, 19, 46],
     lutStrength: 0.68,
     aperture: 1.6,
     focusDistance: 16,
     focusRange: 8,
-    shutter: 0.43,
-    outline: 0.62,
-    ink: [0.045, 0.095, 0.12],
+    shutter: 0.28,
+    outline: 0.39,
+    ink: [0.12, 0.105, 0.12],
     aberration: 0.16,
-    flare: 0.05,
+    flare: 0.009,
     grain: 0.012,
     samples: compact ? 8 : 12,
     volumes: [
@@ -48,7 +49,7 @@ const lens = new H.CinematicLens({
                 focusDistance: 3.92,
                 focusRange: 0.86,
                 aperture: 7,
-                outline: 0.75,
+                outline: 0.32,
                 exposure: 0.12
             }
         },
@@ -56,7 +57,13 @@ const lens = new H.CinematicLens({
             min: [-36, -6, -36],
             max: [36, 0, 36],
             fade: 0.4,
-            settings: { aperture: 3, exposure: 0.3, focusDistance: 3, focusRange: 2, outline: 0 }
+            settings: {
+                aperture: 4,
+                exposure: 0.43,
+                focusDistance: 2.81,
+                focusRange: 0.75,
+                outline: 0
+            }
         },
         {
             min: [2, 1, -3],
@@ -67,10 +74,10 @@ const lens = new H.CinematicLens({
     ]
 });
 const views = {
-    lake: [0, 3.37, 18.9, 0, 2.75, -4, 40],
-    mill: [8.8, 4.7, 5.9, 3.6, 5.6, -4, 50],
-    fox: [-1.55, 2.26, 12.36, -3.35, 1.45, 8.18, 37],
-    dive: [0, -0.48, 5.3, -0.35, -0.68, 1.31, 58]
+    lake: [0, 3.69, 19.6, 0, 2.85, -4, 39.7],
+    mill: [5.25, 4.87, 6.78, 3.635, 5.36, -4, 50],
+    fox: [-2.16, 2.26, 12.59, -3.35, 1.45, 8.18, 37],
+    dive: [0, -1.1, 5.32, -0.05, -1.17, 1.31, 52]
 } as const;
 type View = keyof typeof views;
 const ratio = (): number =>
@@ -89,7 +96,7 @@ const context = await createExampleContext({
             water,
             lens,
             temporalAA: { sharpness: 0.16 },
-            bloom: { threshold: 1.18, intensity: 0.083 },
+            bloom: { threshold: 0.82, intensity: 0.125 },
             opaqueTexture: false,
             colorUber: {
                 toneMapping: 'pbr-neutral',
@@ -109,152 +116,173 @@ onDispose(() => {
     document.body.dataset['disposed'] = 'true';
 });
 onDispose(() => lut.destroy());
-context.directionLight.amount = 1.02;
-context.directionLight.direction.set(0.68, -0.86, -0.45);
+context.directionLight.amount = 1.18;
+context.directionLight.color.set(1, 0.852, 0.66, 1);
+context.directionLight.direction.set(0.84, -0.78, -0.51);
 context.directionLight.shadow = {
-    width: compact ? 768 : 1536,
-    height: compact ? 768 : 1536,
+    width: compact ? 768 : 1280,
+    height: compact ? 768 : 1280,
     cascadeCount: 2,
     cascadeMaxDistance: 40,
     minBias: 0.00135,
     maxBias: 0.0055
 };
-context.ambientLight.amount = 0.73;
-const world = buildWindmere(stage);
-const controller = new AbortController();
-const { signal } = controller;
-onDispose(() => {
-    controller.abort();
-});
-const buttons = document.querySelectorAll<HTMLButtonElement>('[data-view]');
-let view: View = 'lake';
-function resize(): void {
-    camera.fov = Math.min(
-        85,
-        (2 *
-            Math.atan(
-                Math.tan((views[view][6] * Math.PI) / 360) * Math.max(1, 1.26 / camera.aspect)
-            ) *
-            180) /
-            Math.PI
-    );
-    stage.resize(innerWidth, innerHeight, ratio());
-}
-function change(next: View): void {
-    view = next;
-    const [x, y, z, tx, ty, tz] = views[next];
-    orbitControls.setView(new H.Vector3(x, y, z), new H.Vector3(tx, ty, tz));
-    camera.invalidateTransformHistory();
-    resize();
-    buttons.forEach(b => {
-        b.setAttribute('aria-pressed', String(b.dataset['view'] === next));
+context.ambientLight.amount = 0.68;
+context.ambientLight.color.set(0.79, 0.84, 1, 1);
+async function initializeWindmere(): Promise<void> {
+    const sky = await new H.TextureLoader().load({
+        src: new URL('./assets/windmere/alpine-sky.webp', import.meta.url).href,
+        wrapS: H.constants.webgl.CLAMP_TO_EDGE,
+        wrapT: H.constants.webgl.CLAMP_TO_EDGE
     });
-}
-window.addEventListener('resize', resize, { signal });
-buttons.forEach(b => {
-    b.addEventListener(
-        'click',
+    onDispose(() => {
+        sky.destroy();
+    });
+    if (context.lifecycle.disposed) return;
+    const world = buildWindmere(stage, sky);
+    const controller = new AbortController();
+    const { signal } = controller;
+    onDispose(() => {
+        controller.abort();
+    });
+    const buttons = document.querySelectorAll<HTMLButtonElement>('[data-view]');
+    let view: View = 'lake';
+    function resize(): void {
+        const framing = { lake: 1.18, fox: 0.86, mill: 0.91, dive: 1.075 };
+        camera.fov = Math.min(
+            85,
+            (2 *
+                Math.atan(
+                    Math.tan((views[view][6] * Math.PI) / 360) *
+                        Math.max(1, framing[view] / camera.aspect)
+                ) *
+                180) /
+                Math.PI
+        );
+        stage.resize(innerWidth, innerHeight, ratio());
+    }
+    function change(next: View): void {
+        view = next;
+        const [x, y, z, tx, ty, tz] = views[next];
+        orbitControls.setView(new H.Vector3(x, y, z), new H.Vector3(tx, ty, tz));
+        camera.invalidateTransformHistory();
+        resize();
+        buttons.forEach(b => {
+            b.setAttribute('aria-pressed', String(b.dataset['view'] === next));
+        });
+    }
+    window.addEventListener('resize', resize, { signal });
+    buttons.forEach(b => {
+        b.addEventListener(
+            'click',
+            () => {
+                change(b.dataset['view'] as View);
+            },
+            { signal }
+        );
+    });
+    change('lake');
+    function get(id: string): HTMLInputElement {
+        return document.querySelector<HTMLInputElement>(`#${id}`) ?? fail(id);
+    }
+    function fail(id: string): never {
+        throw new Error(`Missing Windmere control ${id}`);
+    }
+    const play = document.getElementById('play') ?? fail('play');
+    const focus = get('focus'),
+        meters = document.getElementById('meters') ?? fail('meters');
+    const metrics = document.getElementById('metrics') ?? fail('metrics');
+    function features(): void {
+        water.enabled = get('water').checked;
+        lens.enabled = get('lens').checked;
+        world.style(get('toon').checked, get('grass').checked, water.enabled);
+    }
+    for (const name of ['water', 'grass', 'lens', 'toon'])
+        get(name).addEventListener('change', features, { signal });
+    focus.addEventListener(
+        'input',
         () => {
-            change(b.dataset['view'] as View);
+            lens.focusDistance = focus.valueAsNumber || null;
+            meters.textContent = lens.focusDistance === null ? '自动' : `${focus.value} m`;
         },
         { signal }
     );
-});
-change('lake');
-function get(id: string): HTMLInputElement {
-    return document.querySelector<HTMLInputElement>(`#${id}`) ?? fail(id);
-}
-function fail(id: string): never {
-    throw new Error(`Missing Windmere control ${id}`);
-}
-const play = document.getElementById('play') ?? fail('play');
-const focus = get('focus'),
-    meters = document.getElementById('meters') ?? fail('meters');
-const metrics = document.getElementById('metrics') ?? fail('metrics');
-function features(): void {
-    water.enabled = get('water').checked;
-    lens.enabled = get('lens').checked;
-    world.style(get('toon').checked, get('grass').checked);
-}
-for (const name of ['water', 'grass', 'lens', 'toon'])
-    get(name).addEventListener('change', features, { signal });
-focus.addEventListener(
-    'input',
-    () => {
-        lens.focusDistance = focus.valueAsNumber || null;
-        meters.textContent = lens.focusDistance === null ? '自动' : `${focus.value} m`;
-    },
-    { signal }
-);
-let paused = matchMedia('(prefers-reduced-motion: reduce)').matches;
-function updatePlay(): void {
-    play.title = paused ? '播放动画' : '暂停动画';
-    play.setAttribute('aria-label', play.title);
-    play.querySelector('path')?.setAttribute(
-        'd',
-        paused ? 'M5 3l11 7-11 7z' : 'M5 4h3v12H5zm7 0h3v12h-3z'
-    );
-}
-updatePlay();
-play.addEventListener(
-    'click',
-    () => {
-        paused = !paused;
-        updatePlay();
-    },
-    { signal }
-);
-let last = 0,
-    time = 0,
-    elapsed = 500;
-const measure = params.get('measure') === '1' && !params.has('test');
-const intervals: number[] = [];
-const cpu: number[] = [];
-let start = 0;
-let frame = 0;
-stage.onUpdate = (dt): void => {
-    if (measure && frame < 180) start = performance.now();
-    if (!paused) time += Math.min(dt, 67) * 0.001;
-    world.tick(time, last);
-    water.time = time;
-    last = time;
-    const visible = world.terrain.updateLOD(camera);
-    elapsed += dt;
-    if (elapsed > 400) {
-        metrics.textContent = `${renderer.backend.toUpperCase()} · ${ticker.getMeasuredFPS() ? `${String(ticker.getMeasuredFPS())} FPS` : `${String(stage.canvas.width)} px`} · ${String(visible)} 块 · ${world.plants.toLocaleString()} 株`;
-        elapsed = 0;
+    let paused = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    function updatePlay(): void {
+        play.title = paused ? '播放动画' : '暂停动画';
+        play.setAttribute('aria-label', play.title);
+        play.querySelector('path')?.setAttribute(
+            'd',
+            paused ? 'M5 3l11 7-11 7z' : 'M5 4h3v12H5zm7 0h3v12h-3z'
+        );
     }
-};
-if (measure)
-    ticker.addTick({
-        tick(dt: number): void {
-            if (frame >= 180) return;
-            if (frame >= 60) {
-                intervals.push(dt);
-                cpu.push(performance.now() - start);
-            }
-            if (++frame === 180) {
-                const summary = (values: number[]): number[] => {
-                    values.sort((a, b) => a - b);
-                    return [values[59] ?? 0, values[113] ?? 0];
-                };
-                const result = {
-                    backend: renderer.backend,
-                    canvas: [stage.canvas.width, stage.canvas.height],
-                    samples: intervals.length,
-                    intervalMs: summary(intervals),
-                    updateThroughSubmitMs: summary(cpu),
-                    draws: renderer.renderInfo.drawCount,
-                    triangles: renderer.renderInfo.faceCount
-                };
-                document.body.dataset['measurement'] = JSON.stringify(result);
-                console.info('Windmere P50/P95', result);
-            }
+    updatePlay();
+    play.addEventListener(
+        'click',
+        () => {
+            paused = !paused;
+            updatePlay();
+        },
+        { signal }
+    );
+    let last = 0,
+        time = 0,
+        elapsed = 500;
+    const measure = params.get('measure') === '1' && !params.has('test');
+    const intervals: number[] = [];
+    const cpu: number[] = [];
+    let start = 0;
+    let frame = 0;
+    stage.onUpdate = (dt): void => {
+        if (measure && frame < 180) start = performance.now();
+        if (!paused) time += Math.min(dt, 67) * 0.001;
+        world.tick(time, last);
+        water.time = time;
+        last = time;
+        const visible = world.terrain.updateLOD(camera);
+        elapsed += dt;
+        if (elapsed > 400) {
+            metrics.textContent = `${renderer.backend.toUpperCase()} · ${ticker.getMeasuredFPS() ? `${String(ticker.getMeasuredFPS())} FPS` : `${String(stage.canvas.width)} px`} · ${String(visible)} 块 · ${world.plants.toLocaleString()} 株`;
+            elapsed = 0;
         }
-    });
-stage.tick(0);
-await renderer.waitForIdle();
-if (!context.lifecycle.disposed) {
-    document.body.dataset['ready'] = 'true';
-    ticker.start();
+    };
+    if (measure)
+        ticker.addTick({
+            tick(dt: number): void {
+                if (frame >= 180) return;
+                if (frame >= 60) {
+                    intervals.push(dt);
+                    cpu.push(performance.now() - start);
+                }
+                if (++frame === 180) {
+                    const summary = (values: number[]): number[] => {
+                        values.sort((a, b) => a - b);
+                        return [values[59] ?? 0, values[113] ?? 0];
+                    };
+                    const result = {
+                        backend: renderer.backend,
+                        canvas: [stage.canvas.width, stage.canvas.height],
+                        samples: intervals.length,
+                        intervalMs: summary(intervals),
+                        updateThroughSubmitMs: summary(cpu),
+                        draws: renderer.renderInfo.drawCount,
+                        triangles: renderer.renderInfo.faceCount
+                    };
+                    document.body.dataset['measurement'] = JSON.stringify(result);
+                    console.info('Windmere P50/P95', result);
+                }
+            }
+        });
+    stage.tick(0);
+    await renderer.waitForIdle();
+    if (!signal.aborted) {
+        document.body.dataset['ready'] = 'true';
+        ticker.start();
+    }
 }
+
+await initializeWindmere().catch((error: unknown) => {
+    if (context.lifecycle.disposed) return;
+    context.dispose();
+    throw error;
+});
