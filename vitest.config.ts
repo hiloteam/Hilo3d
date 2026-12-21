@@ -46,7 +46,7 @@ export default mergeConfig(
             // coverage process. The dedicated RHI suite runs it immediately afterward.
             exclude: coverageRun ? ['test/spec/**/*.native.test.ts'] : [],
             // Coverage instrumentation already adds substantial Chromium/SwiftShader pressure.
-            // Four hosted-CI shards bound each long-lived browser to about 60 isolated files,
+            // The hosted coverage matrix targets about 60 isolated files per browser,
             // with one file active at a time. A monolithic release
             // validation and local coverage use exactly two workers so one long-lived renderer
             // does not accumulate all isolated test files and lose its browser RPC connection.

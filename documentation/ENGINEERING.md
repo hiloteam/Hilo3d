@@ -461,10 +461,11 @@ CI 只保留项目最低版本 Node 20.19.0 这一个测试档位，使用当前
 Actions、锁文件安装、固定 npm 10.9.4 和显式 Chromium 系统依赖，避免在 Node
 20/22/24 上重复运行同一套高成本 GPU 矩阵。PR、`dev`、`master`
 与版本 tag 先执行 modernity、格式、声明、lint、TypeScript project
-references 和示例目录合同预检；预检成功后并行执行四个 Vitest
+references 和示例目录合同预检；预检成功后并行执行六个 Vitest
 coverage 分片、RHI/架构、包/API/文档，以及六个 Playwright WebGL 2 页面/交互/视觉工作组。每个 GPU
-job 内仍只使用一个 worker，不在同一 SwiftShader 进程并发争用设备；coverage 模式因此关闭 Vitest 文件并行，并用四个独立 runner 分片限制每个长生命周期浏览器的文件数。两个分片时，Linux
-coverage 曾在完成 111 至 113 个文件后反复丢失浏览器 RPC 连接；四分片把当前每个浏览器的负载限制为约 60 个文件。保留 Chromium 进程诊断日志、全部测试及最终合并后的全局覆盖率阈值，不通过重试或跳过来掩盖未完成文件。coverage 分片只记录部分覆盖率，全局阈值由必需的无
+job 内仍只使用一个 worker，不在同一 SwiftShader 进程并发争用设备；coverage 模式因此关闭 Vitest 文件并行，并用六个独立 runner 分片限制每个长生命周期浏览器的文件数。两个分片时，Linux
+coverage 曾在完成 111 至 113 个文件后反复丢失浏览器 RPC 连接；测试目录增至 351 个文件后，[CI #854 的第 4 片](https://github.com/hiloteam/Hilo3d/actions/runs/50719056242/job/156509126411)
+在完成 86 个文件后断连。六分片将每个进程的工作量降到 59 个文件以内。保留 Chromium 进程诊断日志、全部测试及最终合并后的全局覆盖率阈值，不通过重试或跳过来掩盖未完成文件。coverage 分片只记录部分覆盖率，全局阈值由必需的无
 `--shard`
 合并任务对完整覆盖率执行；本地完整运行也保留相同阈值。artifact 保留上传时的仓库相对目录，汇总 job 从其嵌套
 `reports/vitest` 目录只读取 blob
@@ -631,19 +632,20 @@ runner 的同等能力。当前防线是同一 CI 入口、独立全目录发现
 
 ## 唯一验收入口
 
-本地完整 coverage 若因长寿命 Chromium 的 RPC 连接中断而未完成，可使用与 CI 相同的四分片协议，每片以独立进程、单 GPU
+本地完整 coverage 若因长寿命 Chromium 的 RPC 连接中断而未完成，可使用与 CI 相同的六分片协议，每片以独立进程、单 GPU
 worker 运行：
 
 ```sh
-npx vitest run --coverage --maxWorkers=1 --shard=1/4 --reporter=default --reporter=blob --outputFile.blob=reports/vitest/report-1.json
-npx vitest run --coverage --maxWorkers=1 --shard=2/4 --reporter=default --reporter=blob --outputFile.blob=reports/vitest/report-2.json
-npx vitest run --coverage --maxWorkers=1 --shard=3/4 --reporter=default --reporter=blob --outputFile.blob=reports/vitest/report-3.json
-npx vitest run --coverage --maxWorkers=1 --shard=4/4 --reporter=default --reporter=blob --outputFile.blob=reports/vitest/report-4.json
-npx vitest --merge-reports=reports/vitest --coverage
+coverage_dir=$(mktemp -d)
+for shard in 1 2 3 4 5 6; do
+    npx vitest run --coverage --maxWorkers=1 --shard="$shard/6" --reporter=default --reporter=blob \
+        --outputFile.blob="$coverage_dir/report-$shard.json" || exit 1
+done
+npx vitest --merge-reports="$coverage_dir" --coverage
 ```
 
 只对分片运行延后全局 coverage threshold；不带 `--shard`
-的合并仍执行原来的全部阈值。必须确认四片没有失败/未处理错误且并集完整，不能只凭某一片通过宣称完整验收。本地不设置
+的合并仍执行原来的全部阈值。必须确认六片没有失败/未处理错误且并集完整，不能只凭某一片通过宣称完整验收。本地不设置
 `GITHUB_ACTIONS`，保留本机能够执行的全部真实 GPU 用例。常规 `validate` 入口及无分片的检查不变。
 
 ```sh
