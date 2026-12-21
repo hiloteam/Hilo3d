@@ -1247,6 +1247,13 @@ or geometry shader-topology changes replace it, and mesh detachment releases all
 references are retained before old ones are retired. The shared ownership model applies to both
 backends; native program deduplication is not a substitute for this lifetime contract.
 
+Sampled textures also belong to a mesh and pass role. For example, preparing motion vectors with no
+sampled inputs leaves the forward pass's sky volume resident. Direct, instanced and storage draws
+retain incoming sources before releasing the previous set for that role. Each mesh retains at most
+16 sampled roles, evicting the oldest on overflow. Replacing the mesh's material or geometry clears
+the old sets on the next preparation. Detach releases every set, and shared textures retire only
+when their last reference is gone.
+
 WebGL2 detects native context loss at frame/error boundaries even before the browser dispatches
 `webglcontextlost`. Loss invalidation is idempotent, abort cleanup retains the lost queue state, and
 the eventual DOM event is still prevented so the browser permits restoration. The shared renderer
