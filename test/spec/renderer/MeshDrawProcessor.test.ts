@@ -1731,6 +1731,49 @@ void main() {
         destroyFixture(fixture);
     });
 
+    it('keeps forward textures resident across unsampled motion until the last owner releases them', async () => {
+        const fixture = await createProcessorFixture(createBackend());
+        const { mesh, texture, geometry, material } = createTexturedMesh();
+        const target = { ...createTarget(), depthStencilFormat: 'depth24plus' as const };
+        const motion = { ...target, colorFormats: ['rgba16float'] as const };
+        const auxiliary = createDeformationMaterial();
+        const prepare = (): PreparedDraw => {
+            fixture.processor.prepare(mesh, motion, auxiliary, null, 'motion-vector');
+            return fixture.processor.prepare(mesh, target);
+        };
+        try {
+            await finishSubmission(
+                fixture.backend,
+                executeMeshFrame(fixture, mesh, 1, target, fixture.device, {}, prepare)
+            );
+            const first = fixture.processor.textures.resolveTexture(texture);
+            fixture.backend.resetExecutionLog();
+            await finishSubmission(
+                fixture.backend,
+                executeMeshFrame(fixture, mesh, 2, target, fixture.device, {}, prepare)
+            );
+            expect(
+                fixture.backend.executionLog.filter(entry => entry.startsWith('write-texture:'))
+            ).toEqual([]);
+            expect(fixture.processor.textures.resolveTexture(texture)).toBe(first);
+            const shared = new Mesh({ geometry, material });
+            await finishSubmission(fixture.backend, executeMeshFrame(fixture, shared, 3, target));
+            mesh.geometry = createTexturedMesh().geometry;
+            await finishSubmission(fixture.backend, executeMeshFrame(fixture, mesh, 4, target));
+            expect(fixture.processor.textures.resolveTexture(texture)).toBe(first);
+            mesh.material = auxiliary;
+            await finishSubmission(
+                fixture.backend,
+                executeMeshFrame(fixture, mesh, 5, target, fixture.device, {}, prepare)
+            );
+            expect(fixture.processor.textures.resolveTexture(texture)).toBe(first);
+            fixture.processor.detachMesh(shared);
+            expect(fixture.processor.textures.diagnostics(texture)).toBeNull();
+        } finally {
+            destroyFixture(fixture);
+        }
+    });
+
     it('prepares multiple vertex streams and a sampled texture through one shared draw', async () => {
         const fixture = await createProcessorFixture(createBackend());
         const { mesh, material, texture } = createTexturedMesh();

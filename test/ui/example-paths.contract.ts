@@ -24,7 +24,8 @@ import {
     exampleCases,
     examplePaths,
     exampleRequestUrl,
-    exampleUsesDedicatedReleaseTest
+    exampleUsesDedicatedReleaseTest,
+    exampleUsesStableCapture
 } from './example-paths';
 import {
     assertStableInstrumentationHealth,
@@ -40,9 +41,9 @@ const examplesDirectory = fileURLToPath(new URL('../../examples/', import.meta.u
 const repositoryRoot = fileURLToPath(new URL('../../', import.meta.url));
 // Reviewed totals live in this contract. Browser tests derive their expectations from the catalog.
 const REVIEWED_CATALOG = {
-    scenes: 84,
+    scenes: 85,
     galleries: 2,
-    featured: 24,
+    featured: 25,
     webgl2Only: 1,
     webgpuOnly: 17
 } as const;
@@ -479,6 +480,7 @@ describe('example release matrix contract', () => {
         ]);
         expect(NON_RENDERING_EXAMPLE_PATHS).toEqual([]);
         expect(DEDICATED_RELEASE_TEST_EXAMPLE_PATHS).toEqual([
+            'windmere.html',
             'meshlet_strata.html',
             'tidepost_harbor.html',
             'mat1_soft_matter.html',
@@ -562,13 +564,18 @@ describe('example release matrix contract', () => {
         expect(EXAMPLE_QUERY_PARAMETERS).toEqual({
             'meshlet_strata.html': { test: '1' },
             'loader/glTF_loader.html': { model: 'BoomBox' },
+            'animation.html': { test: '1' },
+            'areaLight.html': { test: '1' },
             'audio_piano.html': { test: '1', quality: 'production' },
+            'geometry_primitives.html': { test: '1' },
+            'particle_collision_theatre.html': { test: '1' },
             'quickStart.html': { test: '1' },
             'pointLight.html': { test: '1' },
             'shadow.html': { test: '1' },
             'gaussian_splatting.html': { test: '1' },
             'live2d.html': { test: '1' },
             'tidepost_harbor.html': { test: '1' },
+            'windmere.html': { test: '1' },
             'mat1_soft_matter.html': { test: '1' },
             'cascaded_shadows.html': { test: '1' },
             'clustered_forward_plus_lumen.html': { test: '1' },
@@ -586,6 +593,21 @@ describe('example release matrix contract', () => {
             'stormfront_observatory.html': { test: '1' },
             'temporal_aa_observatory.html': { test: '1' }
         });
+        for (const path of [
+            'animation.html',
+            'areaLight.html',
+            'audio_piano.html',
+            'geometry_primitives.html',
+            'particle_collision_theatre.html',
+            'pointLight.html',
+            'quickStart.html',
+            'shadow.html'
+        ]) {
+            expect(exampleUsesStableCapture(path), path).toBe(true);
+            expect(exampleUsesDedicatedReleaseTest(path), path).toBe(false);
+            expect(EXAMPLE_QUERY_PARAMETERS[path]?.['test'], path).toBe('1');
+        }
+        expect(exampleUsesStableCapture('windmere.html')).toBe(false);
         expect(exampleRequestUrl('glTFViewer/index.html', 'webgpu')).toBe(
             '/examples/glTFViewer/index.html?backend=webgpu&url=%2Fexamples%2Fmodels%2FTmall%2FTmall.gltf'
         );

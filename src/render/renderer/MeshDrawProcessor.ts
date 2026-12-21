@@ -289,6 +289,12 @@ interface MeshShaderRoleSlot {
     lastUsed: number;
 }
 
+interface MeshTextureOwnership {
+    readonly geometry: Geometry | null;
+    readonly material: Material | null;
+    readonly roles: Map<MaterialPassRole, readonly Texture<unknown>[]>;
+}
+
 interface MeshShaderOwnership {
     readonly geometry: Geometry;
     readonly materialDefinition: Material['definition'] | null;
@@ -500,7 +506,7 @@ export class MeshDrawProcessor {
     #uniformScratch = new WeakMap<object, MeshUniformHandleScratch>();
     #sampledScratch = new WeakMap<object, MeshSampledBindingScratch>();
     readonly #sampledGraphDependencies: ExternalTextureGraphDependency[] = [];
-    #sampledSourcesByMesh = new WeakMap<Mesh, readonly Texture<unknown>[]>();
+    #sampledSourcesByMesh = new WeakMap<Mesh, MeshTextureOwnership>();
     readonly #textureReferenceCounts = new Map<Texture<unknown>, number>();
     #vertexSourcesByGeometry = new WeakMap<Geometry, Set<GeometryData>>();
     #shaderSnapshots = new WeakMap<Mesh, MeshShaderSnapshot>();
@@ -945,7 +951,11 @@ export class MeshDrawProcessor {
         }
         this.trackMeshShader(mesh, geometry, shader, role);
         this.trackGeometrySources(geometry, vertexPlan.streams);
-        this.trackMeshTextures(mesh, this.requireSampledScratchSources(mesh, sampledResources));
+        this.trackMeshTextures(
+            mesh,
+            role,
+            this.requireSampledScratchSources(mesh, sampledResources)
+        );
         this.#preparedMeshes.add(mesh);
         if (deferSceneTexture) {
             const layout = pipeline.bindGroupLayouts[SCENE_STORAGE_BIND_GROUP];
@@ -1166,7 +1176,11 @@ export class MeshDrawProcessor {
             if (handle !== null && handle !== undefined) this.resourceUses.use(handle);
         }
         this.trackGeometrySources(geometry, vertexPlan.streams);
-        this.trackMeshTextures(mesh, this.requireSampledScratchSources(mesh, sampledResources));
+        this.trackMeshTextures(
+            mesh,
+            materialPass,
+            this.requireSampledScratchSources(mesh, sampledResources)
+        );
         this.#preparedMeshes.add(mesh);
         preparationState.globalBindGroupLayouts.push(globalLayout);
         return prepared;
@@ -1627,7 +1641,7 @@ export class MeshDrawProcessor {
         const sampledSources = this.requireSampledScratchSources(owner, sampledResources);
         for (const mesh of meshes) {
             this.trackMeshShader(mesh, geometry, shader, role);
-            this.trackMeshTextures(mesh, sampledSources);
+            this.trackMeshTextures(mesh, role, sampledSources);
             this.#preparedMeshes.add(mesh);
         }
         if (deferSceneTexture) {
@@ -2743,9 +2757,20 @@ export class MeshDrawProcessor {
         }
     }
 
-    private trackMeshTextures(mesh: Mesh, sources: readonly Texture<unknown>[]): void {
-        const previous = this.#sampledSourcesByMesh.get(mesh);
-        if (previous === undefined && sources.length === 0) return;
+    private trackMeshTextures(
+        mesh: Mesh,
+        role: MaterialPassRole,
+        sources: readonly Texture<unknown>[]
+    ): void {
+        // A depth or velocity pass usually samples fewer sources than forward.
+        // Track the last binding set per role, including instanced and storage draws.
+        let owner = this.#sampledSourcesByMesh.get(mesh);
+        if (owner === undefined && sources.length === 0) return;
+        const replaced =
+            owner !== undefined &&
+            (owner.material !== mesh.material || owner.geometry !== mesh.geometry);
+        const previous = replaced ? undefined : owner?.roles.get(role);
+        if (!replaced && previous === undefined && sources.length === 0) return;
         if (previous?.length === sources.length) {
             let matches = true;
             for (let index = 0; index < sources.length; index += 1) {
@@ -2775,22 +2800,40 @@ export class MeshDrawProcessor {
                 (this.#textureReferenceCounts.get(source) ?? 0) + 1
             );
         }
-        if (previous !== undefined) {
+        // Retain first so a source shared with the replacement never reaches zero.
+        if (replaced) {
+            this.releaseMeshTextures(mesh);
+            owner = undefined;
+        } else if (previous !== undefined) {
             for (const source of previous) this.releaseTextureReference(source);
         }
         if (sources.length === 0) {
-            this.#sampledSourcesByMesh.delete(mesh);
-        } else {
-            this.#sampledSourcesByMesh.set(mesh, Object.freeze([...sources]));
+            owner?.roles.delete(role);
+            if (owner?.roles.size === 0) this.#sampledSourcesByMesh.delete(mesh);
+            return;
         }
+        if (owner === undefined) {
+            owner = { geometry: mesh.geometry, material: mesh.material, roles: new Map() };
+            this.#sampledSourcesByMesh.set(mesh, owner);
+        }
+        if (previous === undefined && owner.roles.size >= MAX_MESH_SHADER_ROLE_SLOTS) {
+            const oldest = owner.roles.keys().next().value;
+            if (oldest !== undefined) {
+                for (const source of owner.roles.get(oldest) ?? EMPTY_TEXTURE_SOURCES)
+                    this.releaseTextureReference(source);
+                owner.roles.delete(oldest);
+            }
+        }
+        owner.roles.set(role, Object.freeze([...sources]));
     }
 
     private releaseMeshTextures(mesh: Mesh): number {
-        const sources = this.#sampledSourcesByMesh.get(mesh);
-        if (sources === undefined) return 0;
+        const owner = this.#sampledSourcesByMesh.get(mesh);
+        if (owner === undefined) return 0;
         this.#sampledSourcesByMesh.delete(mesh);
         let released = 0;
-        for (const source of sources) released += this.releaseTextureReference(source);
+        for (const sources of owner.roles.values())
+            for (const source of sources) released += this.releaseTextureReference(source);
         return released;
     }
 

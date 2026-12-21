@@ -299,6 +299,12 @@ handle 在对象 record 中保持为两个独立字段。
 
 ### 1.3 RenderPipelineHost：统一的可脚本化编排
 
+[户外渲染](./OUTDOOR_RENDERING.md) 复用 Forward 和 HDR 后处理。可选的 `recordViews()`
+在主视图剔除前用独立相机记录水面倒影。水面在时域重建及稳定透明深度之后、折射快照之前的
+`opaque-composite`
+阶段写出线性颜色与深度。镜头在透明物体之后、Bloom 之前读取颜色、深度和按需生成的运动向量。所有参数和附件仍由同一 Render
+Graph、提交事务与 RHI 管理。风动的保守位移同时进入主相机视锥和阴影投射物边界。
+
 MAT1 的 sheen 与薄片漫透使用同一共享 PBR/BRDF 与纹理槽 ABI。Profile
 SSS 由显式开启的 pipeline 在 opaque 后重录 `subsurface`
 语义通道，提取漫反射、profile 与法线/深度，执行两轴有界扩散，再用差值替换原漫反射；高光和自发光保持原值，TAA 与显示变换随后执行。关闭或没有可见参与者时不录制 SSS 中间附件。固定 GPU
@@ -1240,6 +1246,13 @@ another's reusable modules or pipelines. Material data changes preserve ownershi
 or geometry shader-topology changes replace it, and mesh detachment releases all slots. New
 references are retained before old ones are retired. The shared ownership model applies to both
 backends; native program deduplication is not a substitute for this lifetime contract.
+
+Sampled textures also belong to a mesh and pass role. For example, preparing motion vectors with no
+sampled inputs leaves the forward pass's sky volume resident. Direct, instanced and storage draws
+retain incoming sources before releasing the previous set for that role. Each mesh retains at most
+16 sampled roles, evicting the oldest on overflow. Replacing the mesh's material or geometry clears
+the old sets on the next preparation. Detach releases every set, and shared textures retire only
+when their last reference is gone.
 
 WebGL2 detects native context loss at frame/error boundaries even before the browser dispatches
 `webglcontextlost`. Loss invalidation is idempotent, abort cleanup retains the lost queue state, and

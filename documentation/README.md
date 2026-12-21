@@ -13,6 +13,8 @@ checkout. Start with [version boundaries](./VERSIONS.md) when using an installed
   [PBR/post-processing](./PBR_AND_POST_PROCESSING.md).
 - [Asset streaming](./ASSET_STREAMING.md): optional KTX2/Basis workers and bounded texture
   residency.
+- [Windmere and outdoor rendering](./OUTDOOR_RENDERING.md) covers planar water, terrain, foliage,
+  toon surfaces and lens volumes on both backends.
 - [Meshlet geometry](./MESHLET_GEOMETRY.md): versioned group LOD pages, bounded geometry streaming
   and Clustered GPU Scene integration.
 - [Audio](./AUDIO.md): optional spatial sound, bounded voices, mixing and streaming.

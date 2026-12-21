@@ -10,6 +10,8 @@ import type {
     RenderPipelineRequirements
 } from '../pipeline/RenderPipeline';
 import { Bloom, type BloomOptions } from './Bloom';
+import type { WaterSurface } from './WaterSurface';
+import type { CinematicLens } from './CinematicLens';
 import { AutoExposure, type AutoExposureOptions } from './AutoExposure';
 import { ColorUber, type ColorUberOptions } from './ColorUber';
 import {
@@ -25,6 +27,10 @@ import { SubsurfaceScattering, type SubsurfaceScatteringOptions } from './Subsur
 
 /** Turnkey HDR forward/post-processing pipeline configuration. */
 export interface PostProcessRenderPipelineOptions {
+    /** Planar water after the opaque resolve and before transparent composition. */
+    readonly water?: WaterSurface;
+    /** Linear camera effects applied before bloom. */
+    readonly lens?: CinematicLens;
     /** Profile-based diffuse subsurface scattering, or false to omit the diffusion passes. */
     readonly subsurfaceScattering?: Readonly<SubsurfaceScatteringOptions> | false;
     /** Ground-truth ambient occlusion settings, or false to omit GTAO. */
@@ -76,6 +82,8 @@ export class PostProcessRenderPipelineFactory implements RenderPipelineFactory {
         if (options.temporalAA !== false && options.temporalAA !== undefined) {
             features.push(new TemporalAA(options.temporalAA));
         }
+        if (options.water) features.push(options.water);
+        if (options.lens) features.push(options.lens);
         if (options.bloom !== false) features.push(new Bloom(options.bloom ?? {}));
         if (options.autoExposure !== false && options.autoExposure !== undefined) {
             features.push(new AutoExposure(options.autoExposure));

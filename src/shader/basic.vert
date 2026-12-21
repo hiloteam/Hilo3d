@@ -16,6 +16,22 @@ in vec3 a_position;
 #include "./chunk/morph.vert"
 #include "./chunk/color.vert"
 #include "./chunk/logDepth.vert"
+#ifdef HILO_FOLIAGE_WIND
+layout(std140) uniform FoliageBlock {
+    vec4 u_windWave;
+    vec4 u_windTime;
+};
+vec4 bendFoliage(vec4 position, float seconds, vec3 origin) {
+    #if defined(HILO_HAS_COLOR) && HILO_COLOR_SIZE == 4
+        float phase = dot(position.xz + origin.xz, u_windWave.xy) * u_windWave.z - seconds * u_windTime.z;
+        float wave = 0.72 * sin(phase) + 0.28 * sin(phase * 2.17 + position.z * 1.57);
+        float bend = wave * u_windWave.w * clamp(a_color.a, 0.0, 1.0);
+        position.xz += u_windWave.xy * bend;
+        position.y -= abs(bend) * 0.12;
+    #endif
+    return position;
+}
+#endif
 #ifdef HILO_PICKING_PASS
 out vec4 v_objectIdColor;
 #endif
@@ -56,7 +72,18 @@ void main(void) {
     #include "./chunk/normal_main.vert"
     #include "./chunk/lightFog_main.vert"
 
-    vec4 currentClipPosition = u_viewProjectionMatrix * u_modelMatrix * pos;
+    #ifdef HILO_FOLIAGE_WIND
+        vec4 currentWorld = bendFoliage(u_modelMatrix * pos, u_windTime.x, u_renderOrigin.xyz);
+        vec4 currentClipPosition = u_viewProjectionMatrix * currentWorld;
+        #if defined(HILO_HAS_LIGHT) || defined(HILO_HAS_FRAG_POS)
+            v_fragPos = (u_viewMatrix * currentWorld).xyz;
+        #endif
+        #ifdef HILO_HAS_COLOR
+            v_color.a = 1.0;
+        #endif
+    #else
+        vec4 currentClipPosition = u_viewProjectionMatrix * u_modelMatrix * pos;
+    #endif
     gl_Position = currentClipPosition;
     #ifdef HILO_CLUSTERED_FORWARD
         v_clusterReceiverLayer = u_modelLayerParams.x;
@@ -70,11 +97,18 @@ void main(void) {
             previousPos = getPreviousJointMat(a_skinWeights, a_skinIndices) * previousPos;
         #endif
         v_currentClipPosition = currentClipPosition;
+        #ifdef HILO_FOLIAGE_WIND
+        vec4 previousWorld = bendFoliage(u_previousModelMatrix * previousPos, u_windTime.y, u_previousRenderOrigin.xyz);
+        v_previousClipPosition = u_previousViewProjectionMatrix * previousWorld;
+        v_currentViewDepth = abs((u_viewMatrix * currentWorld).z);
+        v_previousViewDepth = abs((u_previousViewMatrix * previousWorld).z);
+        #else
         v_previousClipPosition =
             u_previousViewProjectionMatrix * u_previousModelMatrix * previousPos;
         v_currentViewDepth = abs((u_viewMatrix * u_modelMatrix * pos).z);
         v_previousViewDepth =
             abs((u_previousViewMatrix * u_previousModelMatrix * previousPos).z);
+        #endif
         v_motionHistoryValid = min(u_cameraHistoryValid, u_modelHistoryValid);
         #ifdef HILO_JOINT_COUNT
             v_motionHistoryValid = min(v_motionHistoryValid, u_skinHistoryValid);

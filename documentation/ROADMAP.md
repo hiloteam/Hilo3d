@@ -136,10 +136,11 @@ specific effect or authoring workflow and a separate resource budget.
 
 ## Research after the first game
 
-- **Terrain, foliage and procedural placement.** Try an offline, seeded vegetation scatter on cooked
-  cells with editable overrides. Evaluate HLOD silhouettes, masked overdraw, wind motion vectors,
-  shadow churn and cold download on a real traversal. Promote it when a level designer can make a
-  local edit without recooking the whole map.
+- **Terrain, foliage and procedural placement.** [Windmere](./OUTDOOR_RENDERING.md) uses resident
+  heightfield tiles, seed-based vegetation batches, vertex wind and distance LOD. Extend this to
+  independently cooked cells with editable overrides, test wind and shadow continuity across a
+  streaming boundary and measure cold download, overdraw and memory on mobile. Further work includes
+  multi-level water, independent transparent motion and Clustered camera effects.
 - **Navigation and networked play.** A patrol through the door is a first use for cooked navigation
   tiles, path queries and a bounded agent update budget. An authoritative two-client interaction is
   a separate experiment after stable IDs, commands and checkpoint replay work. Measure correction

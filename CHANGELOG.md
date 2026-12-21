@@ -1,3 +1,19 @@
+# Unreleased
+
+### Rendering
+
+- Add portable Forward planar water with an oblique reflection view, depth-aware refraction, foam,
+  caustics and underwater shading. Forward features can record auxiliary views before culling and
+  composite on opaque depth before transparent drawing.
+- Add heightfield tile LOD, layered terrain painting, seeded vegetation batches and wind-aware
+  depth, motion, camera culling and shadow bounds. Basic materials support banded lighting, rim
+  highlights and MatCap shading.
+- Add a cinematic lens with depth-aware defocus, shutter blur, linear RGB cube grading, outlines,
+  haze and spatial overrides. Explore five [Windmere](./documentation/OUTDOOR_RENDERING.md) views on
+  WebGL2 or WebGPU, including a meadow with wind-driven grass and volumetric clouds.
+- Keep sampled textures resident across rendering passes so depth and motion draws no longer trigger
+  repeated uploads of forward textures.
+
 # 2.0.0-alpha.10 (2026-12-12)
 
 ### Rendering
