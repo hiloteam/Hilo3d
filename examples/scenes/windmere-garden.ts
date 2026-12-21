@@ -86,7 +86,8 @@ function bloom(b: Forms, x: number, y: number, z: number, s: number, color: numb
             y + s * Math.sin(a + k) * r,
             z + s * (0.08 + r * 0.14)
         ];
-        b.tri([x, y, z], p(-0.48, 0.72), p(0, 1), color, p(0.48, 0.72));
+        b.tri([x, y, z], p(-0.392, 0.66), p(-0.198, 0.951), color, p(0, 0.985));
+        b.tri([x, y, z], p(0, 0.985), p(0.198, 0.951), color, p(0.392, 0.66));
     }
     b.oval(x, y, z + 0.27 * s, 0.32 * s, 0.32 * s, 0.18 * s, gold, 5);
 }
@@ -117,7 +118,7 @@ export function garden(
         [12, 1.3, 1.72, 0],
         [-10.3, 2.7, 0.98, 2],
         [5.86, 8.94, 1.2, 1],
-        [-7.12, 6.84, 1.32, 0],
+        [-8.55, 6.84, 1.24, 0],
         [11.89, 4.3, 1.44, 0]
     ] as const) {
         const y = land(x, z);
@@ -239,7 +240,7 @@ export function garden(
         if (z > 4) {
             plants.rod([x, h - 0.03, z], [x, y, z], 0.009, 0.005, 0x5c913c, 3);
             leaf(plants, [x, y - 0.145, z], i, 0.146, 0x8ac53b, 0.295);
-            bloom(plants, x, y, z, radius * 1.36, c);
+            bloom(plants, x, y, z, radius * 1.045, c);
         } else plants.oval(x, y, z, radius, radius * 0.89, radius, c, 5);
     }
     // Flowering reeds frame the foreground banks.

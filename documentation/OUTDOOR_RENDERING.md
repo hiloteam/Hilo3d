@@ -5,23 +5,28 @@ Forward 管线。已发布包的能力请按[版本说明](./VERSIONS.md)核对�
 
 运行 `npm run examples:dev`，打开
 [Windmere / 风栖湖](../examples/windmere.html)。在湖畔观察风车与镜像叶片、移动帆船和岸线，在小狐镜头改变对焦距离，再到水下观察鱼群、衰减和焦散。拖拽与滚轮使用
-`OrbitControls`。画面菜单可以分别关闭水面、植被、Toon 和镜头。暂停按钮冻结场景动画，渲染和时域收敛继续运行。
+`OrbitControls`。切到「草坡」后，在「画面」中把风速从 0 调到 2 倍，观察亮色波峰沿坡面推过、草尖弯曲和云团漂移。可以单独关闭水面、植被、云层、Toon 和镜头。暂停按钮冻结场景动画，渲染和时域收敛继续运行。
 
 [管线与镜头设置](../examples/windmere.ts) · [几何、植被与动画](../examples/scenes/windmere.ts) ·
 [双后端测试](../test/spec/renderer/OutdoorRendering.test.ts)
 
 ## 场景美术
 
-云层和远山使用内置 ImageGen 绘制的[天空贴图](../examples/assets/windmere/alpine-sky.webp)，[生成提示词](./images/windmere/prompts.md)随图保存。天空穹顶同时参与主视图和镜像视图。近景的风车、村落、角色、岸边植物与鱼群均由三维网格组成。
+草浪、树木、云和风车共用一个随风速累积的时钟，调速时保持相位连续。主视图和湖面倒影共用同一片天空。
 
+- [草坡](../examples/scenes/windmere-meadow.ts)按地形坡度、水位和步道位置分布草簇，近景叠加较短的底层草。每片叶子的根部单独贴合地面，叶尖的弯曲和高光随同一阵风移动。深度、颜色和运动向量通道使用相同的顶点变形。
+- [体积云](../examples/scenes/windmere-sky.ts)在场景初始化时生成 144 × 48 ×
+  144 的三维纹理，记录云形、透光率和两路噪声。片元着色器沿视线最多采样 26 步，遇到浓密云层会提前结束。远处山脊取自内置 ImageGen 绘制的[全景图](../examples/assets/windmere/alpine-sky.webp)下沿，[生成提示词](./images/windmere/prompts.md)随图保存。
 - [小狐](../examples/scenes/windmere-fox.ts)用连续曲面和顶点色表现面颊、毛尖、耳内渐变，眨眼、转头和尾巴各有独立节奏。
 - [风车与村落](../examples/scenes/windmere-village.ts)包括环形阳台、拱窗、分层屋顶和弧面布帆。[花园和码头](../examples/scenes/windmere-garden.ts)的花木与石路沿地形布置。
 - [湖面和浅滩](../examples/scenes/windmere-lake.ts)包含帆船、睡莲、游鱼和水草。潜入水下时才绘制水面下侧和透明光束。开启时域抗锯齿后，水体沿用稳定相机快照的透视投影，再合成光束。
 
 ## 实机截图
 
-以下四个视角来自 Chromium 在 Apple M3 Max 上运行的 WebGPU 独立构建，使用正式画质设置和 1440 ×
+以下五个视角来自 Chromium 在 Apple M3 Max 上运行的 WebGPU 独立构建，使用正式画质设置和 1440 ×
 900 画布。
+
+![草坡视角下的草浪、野花和风车背后的体积云](./images/windmere/meadow.png)
 
 | 湖畔 · 岸线泡沫和水面倒影                                                 | 小狐 · 卡通光照和背景虚化                                                 |
 | ------------------------------------------------------------------------- | ------------------------------------------------------------------------- |

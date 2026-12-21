@@ -124,6 +124,8 @@ button svg {
     color: var(--gold);
 }
 section {
+    max-height: calc(100dvh - 174px);
+    overflow: auto;
     width: 238px;
     padding: 16px 22px 19px;
     margin-top: 10px;
@@ -262,7 +264,7 @@ input:focus-visible {
         padding: 5px;
     }
     nav button {
-        padding: 10px 11px;
+        padding: 10px 7px;
         font-size: 12px;
         gap: 4px;
         letter-spacing: 0;
@@ -275,9 +277,12 @@ input:focus-visible {
         height: 45px;
     }
 }
-@media (max-width: 360px) {
+@media (max-width: 385px) {
     nav button {
-        padding: 10px 8px;
+        padding: 10px 11px;
+    }
+    nav button svg {
+        display: none;
     }
 }
 @media (max-height: 420px) {

@@ -41,7 +41,7 @@ for (const backend of backends) {
             await testInfo.attach('Windmere lake', { body: lake, contentType: 'image/png' });
             const before = await currentProgress(page, backend);
             await page.locator('summary').click();
-            for (const name of ['water', 'grass', 'toon']) {
+            for (const name of ['water', 'grass', 'toon', 'clouds']) {
                 const toggle = page.locator(`#${name}`);
                 await toggle.uncheck();
                 const delta = compareCanvasPixels(lake, await capture());
@@ -49,7 +49,32 @@ for (const backend of backends) {
                 expect(delta.meanChannelDelta, name).toBeGreaterThan(0.8);
                 await toggle.check();
             }
+            await page.locator('#wind').fill('2');
+            await expect(page.locator('#breeze')).toHaveText('2.0 ×');
             await page.locator('summary').click();
+            await page.locator('[data-view=meadow]').click();
+            const meadow = await capture();
+            await testInfo.attach('Windmere meadow', { body: meadow, contentType: 'image/png' });
+            expect(compareCanvasPixels(meadow, lake).meanChannelDelta).toBeGreaterThan(15);
+            await page.locator('#play').click();
+            const blowing = await captureStableFrame(page, backend, {
+                frames: 7,
+                style: 'header,details,footer{visibility:hidden!important}'
+            });
+            const pixels = PNG.sync.read(meadow),
+                shifted = PNG.sync.read(blowing);
+            let swept = 0;
+            // Only the lower grass bank. Mill rotation, birds and sky cannot satisfy this check.
+            for (
+                let offset = Math.floor(pixels.height * 0.76) * pixels.width * 4;
+                offset < pixels.data.length;
+                offset += 4
+            ) {
+                if (Math.abs((pixels.data[offset + 1] ?? 0) - (shifted.data[offset + 1] ?? 0)) > 12)
+                    swept++;
+            }
+            expect(swept).toBeGreaterThan(4000);
+            await page.locator('#play').click();
             await page.locator('[data-view=fox]').click();
             const portrait = await capture();
             expect(compareCanvasPixels(lake, portrait).meanChannelDelta).toBeGreaterThan(15);

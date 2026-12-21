@@ -2,7 +2,8 @@
 
 The built-in ImageGen tool generated the
 [sky panorama](../../../examples/assets/windmere/alpine-sky.webp) from the prompt below. The runtime
-uses a 2172 × 724 WebP on a skydome shared by the main and reflected views.
+samples the lower mountain strip of the 2172 × 724 WebP. The main and reflected views share the
+[procedural atmosphere and cloud volume](../../../examples/scenes/windmere-sky.ts).
 [Windmere](../../OUTDOOR_RENDERING.md) shows captured frames.
 
 ```text

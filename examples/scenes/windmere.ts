@@ -1,75 +1,17 @@
+import { createSky } from './windmere-sky';
+import { plantMeadow } from './windmere-meadow';
 import { lakeLife } from './windmere-lake';
 import { fir, garden, landing } from './windmere-garden';
 import { windmill, cottage } from './windmere-village';
 import { createFox } from './windmere-fox';
 import * as H from '../../src/Hilo3d';
-import { Forms, linear, terracotta as roof, wood, ink as navy, tau } from './windmere-forms';
+import { Forms, linear, terracotta as roof, wood, ink as navy } from './windmere-forms';
 
-function horizon(stage: H.Stage, sky: H.Texture<HTMLImageElement>): void {
-    // Mirrored repeats join at their source edges. The dome is also rendered from
-    // the clipped reflection camera, so distant ridges move with the horizon.
-    const p: number[] = [],
-        uv: number[] = [],
-        faces: number[] = [];
-    const segments = 144,
-        rings = 36;
-    for (let j = 0; j <= rings; j++)
-        for (let i = 0; i <= segments; i++) {
-            const latitude = Math.PI * (j / rings - 0.5),
-                longitude = (i / segments - 0.5) * tau;
-            const k = j * (segments + 1) + i;
-            p.push(
-                128 * Math.cos(latitude) * Math.sin(longitude),
-                128 * Math.sin(latitude),
-                -128 * Math.cos(latitude) * Math.cos(longitude)
-            );
-            const u = ((i / segments) * 6 + 0.5) % 2;
-            const v =
-                latitude < 0.45
-                    ? 0.99 - latitude * 1.67
-                    : 0.2385 * Math.exp(-7 * (latitude - 0.45));
-            uv.push(1 - Math.abs(1 - u), Math.min(1, v));
-            if (i < segments && j < rings)
-                faces.push(k, k + 1, k + segments + 1, k + 1, k + segments + 2, k + segments + 1);
-        }
-    const geometry = new H.Geometry({
-        vertices: new H.GeometryData(new Float32Array(p), 3),
-        uvs: new H.GeometryData(new Float32Array(uv), 2),
-        indices: new H.GeometryData(new Uint16Array(faces), 1)
-    });
-    const material = new H.BasicMaterial({
-        lightType: 'NONE',
-        diffuse: { texture: sky, encoding: 'srgb' },
-        cullMode: 'none'
-    });
-    new H.Mesh({
-        geometry,
-        material,
-        castShadows: false,
-        receiveShadows: false,
-        frustumTest: false
-    }).addTo(stage);
-}
-
-function grass(): H.Geometry {
-    const b = new Forms();
-    for (let i = 0; i < 7; i++) {
-        const a = (i * tau) / 7,
-            x = Math.cos(a) * 0.14,
-            z = Math.sin(a) * 0.14;
-        const c = [0x91c253, 0xb1cb43, 0x559245, 0xcdd75a][i % 4] ?? 0x98b64a;
-        b.tri(
-            [x - 0.037, 0, z - 0.033],
-            [x + 0.037, 0, z + 0.033],
-            [x * 1.54, 0.157 + (i % 3) * 0.064, z * 1.7],
-            c
-        );
-    }
-    return b.geometry();
-}
 export interface Windmere {
     readonly terrain: H.HeightfieldTerrain;
     readonly plants: number;
+    destroy(): void;
+    weather(speed: number, clouds: boolean): void;
     style(toon: boolean, grass: boolean, water: boolean): void;
     tick(seconds: number, previous: number): void;
 }
@@ -80,7 +22,7 @@ export function buildWindmere(stage: H.Stage, sky: H.Texture<HTMLImageElement>):
         seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
         return seed / 4294967296;
     };
-    horizon(stage, sky);
+    const clouds = createSky(stage, sky);
     const stone = new H.BasicMaterial({
         toon: { bands: 5, softness: 0.26, rim: new H.Color(0.069, 0.051, 0.022) },
         specular: new H.Color(0.042, 0.034, 0.015),
@@ -121,11 +63,11 @@ export function buildWindmere(stage: H.Stage, sky: H.Texture<HTMLImageElement>):
         layers: [
             { color: linear(0xe2bf7b), weight: (_x, _z, h) => (h < 0.36 ? 1 : 0) },
             {
-                color: linear(0x84ae4e),
-                weight: (x, z, h) => (h < 0.31 ? 0 : 0.72 + Math.sin(x * 2 + z) ** 2)
+                color: linear(0x74ac48),
+                weight: (x, z, h) => (h < 0.31 ? 0 : 0.96 + Math.sin(x * 0.59 + z * 0.83) ** 2)
             },
             {
-                color: linear(0xe8bc45),
+                color: linear(0xbdd55a),
                 weight: (x, z, h) => (h < 0.3 ? 0 : Math.max(0, Math.sin(x * 0.72 - z * 0.43)) ** 3)
             },
             {
@@ -178,19 +120,7 @@ export function buildWindmere(stage: H.Stage, sky: H.Texture<HTMLImageElement>):
     garden(terrain, town, plantsModel, random);
     town.place(stage, stone);
     const gardenMesh = plantsModel.place(stage, stone, false);
-    const plants = terrain.scatter({
-        seed: 310,
-        count: 32000,
-        geometry: grass(),
-        material: flora,
-        scale: [0.58, 1.55],
-        maxDistance: 25,
-        thinDistance: 13,
-        density: (x, z, y) => (y > 0.18 && z < 15 && z > -12 && Math.abs(x) < 16 ? 1 : 0)
-    });
-    // Fine grass is subpixel in the mirror. Keep the trees and buildings in both views.
-    for (const child of terrain.root.children)
-        if (child instanceof H.Mesh && child.material === flora) child.layer = 2;
+    const meadow = plantMeadow(terrain);
     const pines = terrain.scatter({
         seed: 2003,
         count: 2650,
@@ -230,14 +160,25 @@ export function buildWindmere(stage: H.Stage, sky: H.Texture<HTMLImageElement>):
     for (const child of [...terrain.root.children])
         if (child instanceof H.Mesh && child.material === flora) child.addTo(vegetation);
     let wind = flora;
+    let windTime = 0,
+        windSpeed = 1,
+        cloudCover = true;
     return {
         terrain,
-        plants: plants + pines,
+        plants: meadow.count + pines,
+        destroy() {
+            clouds.destroy();
+        },
+        weather(speed, visible) {
+            windSpeed = speed;
+            cloudCover = visible;
+        },
         style(toon, showGrass, water) {
             lake.water(water);
             vegetation.visible = showGrass;
             gardenMesh.visible = showGrass;
             fox.style(toon);
+            meadow.style(toon, showGrass);
             wind = toon ? flora : plainGrass;
             stage.traverse(node => {
                 if (node instanceof H.Mesh) {
@@ -250,11 +191,15 @@ export function buildWindmere(stage: H.Stage, sky: H.Texture<HTMLImageElement>):
             });
         },
         tick(t, previous) {
-            wheel.rotationZ = 25 - t * 13;
+            const priorWind = windTime;
+            windTime += (t - previous) * windSpeed;
+            wheel.rotationZ = 25 - windTime * 13;
             fox.tick(t);
+            meadow.tick(windTime, priorWind);
+            clouds.tick(windTime, cloudCover);
             lake.tick(t);
             flock.x = Math.sin(t * 0.16) * 6;
-            wind.setWindTime(t, previous);
+            wind.setWindTime(windTime, priorWind);
         }
     };
 }

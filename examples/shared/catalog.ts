@@ -147,10 +147,10 @@ const EXAMPLE_DEFINITIONS: Readonly<Record<string, ExampleDefinition>> = {
     'windmere.html': {
         title: 'Windmere / 风栖湖',
         description:
-            'Visit a windmill village, focus on the fox or dive below the lake to compare planar reflections, wind-driven vegetation, toon lighting and cinematic lens volumes.',
+            'Watch gusts sweep the meadow beneath drifting volumetric clouds, focus on the fox or dive below the lake to explore planar reflections, toon lighting and cinematic lenses.',
         category: 'post-processing',
         keywords:
-            'water terrain foliage toon wind grass depth of field LUT motion blur 湖水 地形 植被 景深'
+            'water terrain foliage toon wind grass clouds depth of field LUT motion blur 湖水 地形 草坡 体积云 植被 景深'
     },
     'tidepost_harbor.html': {
         title: 'Tidepost Harbor / 潮汐邮港',

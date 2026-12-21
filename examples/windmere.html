@@ -65,8 +65,11 @@
             <section>
                 <label>湖水与倒影<input type="checkbox" id="water" checked /></label>
                 <label>风动植被<input type="checkbox" id="grass" checked /></label>
+                <label>体积云<input type="checkbox" id="clouds" checked /></label>
                 <label>卡通光照<input type="checkbox" id="toon" checked /></label>
                 <label>电影镜头<input type="checkbox" id="lens" checked /></label>
+                <label for="wind">风速 <output id="breeze">1.0 ×</output></label>
+                <input type="range" min="0" max="3" step="0.1" value="1" id="wind" />
                 <label>对焦距离 <output id="meters">自动</output></label>
                 <input
                     aria-label="对焦距离"
@@ -127,6 +130,21 @@
                             <path d="M12 10V2H9v6h3m0 2v8h3v-6h-3m0-2h8V7h-6v3m-2 0H4v3h6v-3" />
                         </g></svg
                     >风车
+                </button>
+                <button data-view="meadow" aria-pressed="false">
+                    <svg
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.6"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                    >
+                        <path
+                            d="M2 20h20M9 20Q8 13 3 9q7 1 9 10Q10 7 18 3q-4 6-4 15 1-5 8-8-4 4-5 10M2 4h5M3 6h7"
+                        /></svg
+                    >草坡
                 </button>
                 <button data-view="dive" aria-pressed="false">
                     <svg

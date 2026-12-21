@@ -42,6 +42,24 @@ const lens = new H.CinematicLens({
     samples: compact ? 8 : 12,
     volumes: [
         {
+            min: [-11, 1.5, 11],
+            max: [-6, 4.3, 16],
+            fade: 0.56,
+            settings: {
+                aperture: 1.98,
+                focusDistance: 4.1,
+                focusRange: 2.84,
+                shutter: 0.22,
+                outline: 0
+            }
+        },
+        {
+            min: [-11, 0, 9],
+            max: [-3.8, 4.3, 15.9],
+            fade: 0.8,
+            settings: { aperture: 0.98, focusDistance: 4.3, focusRange: 3.85, shutter: 0.33 }
+        },
+        {
             min: [-6, 0.65, 9.85],
             max: [1, 4.5, 14.35],
             fade: 1.5,
@@ -77,6 +95,7 @@ const views = {
     lake: [0, 3.69, 19.6, 0, 2.85, -4, 39.7],
     mill: [5.25, 4.87, 6.78, 3.635, 5.36, -4, 50],
     fox: [-2.16, 2.26, 12.59, -3.35, 1.45, 8.18, 37],
+    meadow: [-8.53, 2.43, 13.46, 2.45, 2.17, -3.23, 48],
     dive: [0, -1.1, 5.32, -0.05, -1.17, 1.31, 52]
 } as const;
 type View = keyof typeof views;
@@ -140,6 +159,9 @@ async function initializeWindmere(): Promise<void> {
     });
     if (context.lifecycle.disposed) return;
     const world = buildWindmere(stage, sky);
+    onDispose(() => {
+        world.destroy();
+    });
     const controller = new AbortController();
     const { signal } = controller;
     onDispose(() => {
@@ -148,7 +170,7 @@ async function initializeWindmere(): Promise<void> {
     const buttons = document.querySelectorAll<HTMLButtonElement>('[data-view]');
     let view: View = 'lake';
     function resize(): void {
-        const framing = { lake: 1.18, fox: 0.86, mill: 0.91, dive: 1.075 };
+        const framing = { lake: 1.18, fox: 0.86, mill: 0.91, meadow: 1.03, dive: 1.075 };
         camera.fov = Math.min(
             85,
             (2 *
@@ -192,6 +214,15 @@ async function initializeWindmere(): Promise<void> {
     const focus = get('focus'),
         meters = document.getElementById('meters') ?? fail('meters');
     const metrics = document.getElementById('metrics') ?? fail('metrics');
+    const wind = get('wind'),
+        clouds = get('clouds'),
+        breeze = document.getElementById('breeze') ?? fail('breeze');
+    function weather(): void {
+        world.weather(wind.valueAsNumber, clouds.checked);
+        breeze.textContent = `${wind.valueAsNumber.toFixed(1)} ×`;
+    }
+    wind.addEventListener('input', weather, { signal });
+    clouds.addEventListener('change', weather, { signal });
     function features(): void {
         water.enabled = get('water').checked;
         lens.enabled = get('lens').checked;
