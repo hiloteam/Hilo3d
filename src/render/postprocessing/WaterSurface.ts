@@ -250,7 +250,9 @@ class WaterRuntime implements ForwardRenderPipelineFeatureRuntime {
     }
     record({ pipeline, resources }: ForwardRenderFeatureContext): void {
         const camera = pipeline.camera;
-        if (!this.control.enabled || !(camera instanceof PerspectiveCamera)) return;
+        // Temporal transparency uses a stable raster snapshot. It carries the
+        // projection kind and matrices but does not inherit PerspectiveCamera.
+        if (!this.control.enabled || !camera.isPerspectiveCamera) return;
         const { color, depth } = resources;
         if (color === null || depth === null)
             throw new Error('Water requires scene color and depth');

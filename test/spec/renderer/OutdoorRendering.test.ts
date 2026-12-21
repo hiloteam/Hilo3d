@@ -10,6 +10,66 @@ function cube(): H.Texture<Uint8Array> {
 }
 
 describe('outdoor rendering', () => {
+    it.each(['webgl2', 'webgpu'] as const)(
+        'composes water after a stable depth rebuild with visible transparent geometry on %s',
+        async backend => {
+            const canvas = document.createElement('canvas');
+            const diagnostics = registerRendererDiagnostics(canvas);
+            const water = new H.WaterSurface({
+                reflectionSize: 64,
+                deep: [0.01, 0.4, 0.48],
+                amplitude: 0
+            });
+            const renderer = await H.Renderer.create({
+                backend,
+                domElement: canvas,
+                width: 64,
+                height: 64,
+                antialias: false,
+                renderPipeline: new H.PostProcessRenderPipelineFactory({
+                    temporalAA: { renderScale: 0.75 },
+                    water,
+                    bloom: false,
+                    opaqueTexture: false,
+                    colorUber: { dithering: false }
+                })
+            });
+            try {
+                const scene = new H.Node();
+                const camera = new H.PerspectiveCamera({ near: 0.1, far: 30 });
+                const target = renderer.createRenderTarget({
+                    width: 64,
+                    height: 64,
+                    depthStencilAttachment: false
+                });
+                new H.Mesh({
+                    geometry: new H.BoxGeometry(),
+                    material: new H.BasicMaterial({
+                        lightType: 'NONE',
+                        diffuse: new H.Color(1, 0.1, 0.1),
+                        compositing: { mode: 'additive', premultiplied: false }
+                    }),
+                    x: -0.87,
+                    scaleX: 0.28,
+                    scaleY: 4,
+                    frustumTest: false
+                }).addTo(scene);
+                for (const y of [1, -1]) {
+                    camera.setPosition(0, y, 4).lookAt(new H.Vector3(0, y - 1, 0));
+                    camera.invalidateTransformHistory();
+                    renderer.renderToTarget(target, scene, camera);
+                    const { data } = await target.readColorAttachment();
+                    const names = diagnostics.snapshot().renderGraph?.passes.map(pass => pass.name);
+                    expect(names).toContain('Water depth and radiance');
+                    expect(names?.includes('Water planar reflection')).toBe(y > 0);
+                    expect(data[4 * (48 * 64 + 32) + 1]).toBeGreaterThan(80);
+                }
+            } finally {
+                renderer.destroy();
+            }
+        },
+        30000
+    );
     it('interpolates triangles, normalizes layers, and applies LOD hysteresis', () => {
         const field = new H.HeightfieldTerrain({
             size: 2,
