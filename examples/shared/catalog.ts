@@ -279,6 +279,14 @@ const EXAMPLE_DEFINITIONS: Readonly<Record<string, ExampleDefinition>> = {
         category: 'compute',
         backend: 'webgpu'
     },
+    'mutracer.html': {
+        title: 'MuTracer — Interactive Path Tracing',
+        description:
+            'Orbit textured glTF models in real time, then pause to accumulate path-traced samples and save a PNG.',
+        keywords: '光线追踪 路径追踪 glTF PBR MuTracer OIDN',
+        category: 'rendering',
+        backend: 'webgpu'
+    },
     'gaussian_splatting.html': {
         title: 'Pelagia / 浮光水母 — 3D Gaussian Splatting',
         description:

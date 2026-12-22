@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { cp, mkdtemp, mkdir, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { build as buildVite } from 'vite';
 import { parseNpmPackResult } from './npm-pack-result';
 import { verifyAudioPackage } from './test-audio-package';
@@ -22,6 +22,16 @@ function pack(packageDirectory: string): string {
     return join(archiveDirectory, parseNpmPackResult(packOutput).filename);
 }
 
+// npm 10 prepares local directory dependencies even with --ignore-scripts. The published
+// MuTracer and OIDN packages omit those build scripts. Archive the files installed by npm ci
+// so the offline consumer sees their actual ESM, worker, WASM, weight and declaration files.
+function installedArchive(name: string): string {
+    const directory = resolve(projectRoot, 'node_modules', name);
+    const output = join(archiveDirectory, `${name.replace('/', '-')}.tgz`);
+    execFileSync('tar', ['-czf', output, '-C', dirname(directory), basename(directory)]);
+    return output;
+}
+
 try {
     await mkdir(archiveDirectory);
     await mkdir(consumerDirectory);
@@ -32,6 +42,7 @@ try {
     const live2DArchivePath = pack(resolve(projectRoot, 'addon-live2d'));
     const audioArchivePath = pack(resolve(projectRoot, 'addon-audio'));
     const splatArchivePath = pack(resolve(projectRoot, 'addon-gaussian-splatting'));
+    const muTracerArchivePath = pack(resolve(projectRoot, 'addon-mutracer'));
     const assetsArchivePath = pack(resolve(projectRoot, 'addon-assets'));
 
     await writeFile(
@@ -55,6 +66,10 @@ try {
             assetsArchivePath,
             audioArchivePath,
             splatArchivePath,
+            muTracerArchivePath,
+            ...['@meimu/mutracer', '@webgpu/types', 'oidn-webgpu', '@petamoriken/float16'].map(
+                installedArchive
+            ),
             resolve(projectRoot, 'node_modules/gl-matrix'),
             resolve(projectRoot, 'node_modules/web-naga'),
             resolve(projectRoot, 'node_modules/@dimforge/rapier2d-compat'),
@@ -85,6 +100,45 @@ try {
         ],
         { cwd: consumerDirectory, stdio: 'inherit' }
     );
+    // Native declarations use the DOM WebGPU globals already present in TypeScript 6.
+    const advancedFile = 'mutracer-advanced.ts';
+    await writeFile(
+        join(recipeDirectory, advancedFile),
+        [
+            "import { createMuTracerSession, MuTracer, getMuTracerRuntime, type MuTracerPreview } from '@hilo/addon-mutracer/advanced';",
+            "import type { Camera, Node } from 'hilo3d';",
+            'export async function render(root: Node, camera: Camera, preview: MuTracerPreview): Promise<Blob> {',
+            '    const glass = new MuTracer.OpenPBRMaterial({ transmissionWeight: 1 });',
+            '    const session = await createMuTracerSession({ root, camera, render: { width: 64, height: 32, caustics: {lightTracing:true} }, adapter: { material: () => glass } });',
+            "    getMuTracerRuntime(preview).display.toneMapping = 'aces';",
+            '    try {',
+            '        await session.converge({ samples: 8 });',
+            '        return await session.display.toBlob(session.render);',
+            '    } finally { session.dispose(); }',
+            '}'
+        ].join('\n')
+    );
+    await writeFile(
+        join(consumerDirectory, 'advanced.json'),
+        JSON.stringify({
+            compilerOptions: {
+                strict: true,
+                noEmit: true,
+                target: 'ES2022',
+                module: 'NodeNext',
+                lib: ['ES2022', 'ESNext.Disposable', 'DOM', 'DOM.Iterable'],
+                types: [],
+                typeRoots: ['./node_modules/@hilo/addon-mutracer/types', './node_modules/@types']
+            },
+            files: [`recipes/${advancedFile}`]
+        })
+    );
+    execFileSync(
+        process.execPath,
+        [resolve(projectRoot, 'node_modules/typescript/bin/tsc'), '-p', 'advanced.json'],
+        { cwd: consumerDirectory, stdio: 'inherit' }
+    );
+    recipeFiles.push(advancedFile);
     await buildVite({
         configFile: false,
         root: consumerDirectory,
@@ -106,6 +160,10 @@ try {
         [
             "import { Renderer, Vector3, version, MeshletGeometry, createMeshletFallbackGeometry, decodeMeshletGeometryPage } from 'hilo3d';",
             "if ([MeshletGeometry, createMeshletFallbackGeometry, decodeMeshletGeometryPage].some(value => typeof value !== 'function')) throw new Error('Meshlet core ESM exports are missing');",
+            "import { createMuTracerStageSystem, MUTRACER_STAGE_SERVICE } from '@hilo/addon-mutracer';",
+            "if (typeof createMuTracerStageSystem !== 'function' || !MUTRACER_STAGE_SERVICE) throw new Error('MuTracer addon ESM entry is missing');",
+            "import { MuTracer, loadMaterialX, loadOIDN } from '@hilo/addon-mutracer/advanced';",
+            "if (!MuTracer.OpenPBRMaterial || !(await loadMaterialX()).parseMaterialX || !(await loadOIDN()).OIDN_MODEL_FILENAMES) throw new Error('MuTracer native entries are missing');",
             "import { GaussianSplat, parseGaussianSplat, loadGaussianSplat } from '@hilo/addon-gaussian-splatting';",
             "if ([GaussianSplat, parseGaussianSplat, loadGaussianSplat].some(value => typeof value !== 'function')) throw new Error('Gaussian splatting addon ESM entry is missing');",
             "import { AudioEngine, AudioClip } from '@hilo/addon-audio';",
@@ -125,7 +183,7 @@ try {
             "if (typeof createPhysicsStageSystem !== 'function') throw new Error('Physics System factory is not exported.');",
             "if (typeof createRapier2DPhysicsSystem !== 'function') throw new Error('Rapier 2D System factory is not exported.');",
             "if (typeof createRapier3DPhysicsSystem !== 'function') throw new Error('Rapier 3D System factory is not exported.');",
-            "for (const mapPath of ['node_modules/@hilo/addon-gaussian-splatting/dist/index.js.map', 'node_modules/@hilo/addon-audio/dist/index.js.map', 'node_modules/@hilo/addon-particle/dist/index.js.map', 'node_modules/@hilo/addon-physics/dist/index.js.map', 'node_modules/@hilo/addon-live2d/dist/index.js.map']) {",
+            "for (const mapPath of ['node_modules/@hilo/addon-mutracer/dist/advanced.js.map', 'node_modules/@hilo/addon-mutracer/dist/index.js.map', 'node_modules/@hilo/addon-gaussian-splatting/dist/index.js.map', 'node_modules/@hilo/addon-audio/dist/index.js.map', 'node_modules/@hilo/addon-particle/dist/index.js.map', 'node_modules/@hilo/addon-physics/dist/index.js.map', 'node_modules/@hilo/addon-live2d/dist/index.js.map']) {",
             "  const map = JSON.parse(readFileSync(mapPath, 'utf8'));",
             '  if (!Array.isArray(map.sourcesContent) || map.sourcesContent.length !== map.sources.length) throw new Error(`Missing inline sources for ${mapPath}`);',
             '}',

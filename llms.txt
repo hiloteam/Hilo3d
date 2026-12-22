@@ -6,7 +6,7 @@
 This index describes the current source documentation, which may include Unreleased features. For
 the 2.0 alpha install `hilo3d@next`, resolve an exact version, and use that package's declarations.
 The unqualified `latest` channel may select 1.x. All optional addons must match the exact core
-version. Alpha.10 is published for core and all six addons. Check the current tags on npm.
+version. Alpha.10 shipped with six addons. Check the current tags on npm.
 
 <!-- build-provenance -->
 
@@ -38,6 +38,8 @@ readonly storage raster uses constrained GLSL ES 3.10 and the common Naga transl
 - [Cloth and subsurface](./documentation/MAT1_SURFACES.md): Alpha.10 sheen, thin transmission and
   profile diffusion with explicit pipeline and memory requirements.
 - [Transparency](./documentation/TRANSPARENCY.md): Sorted/refraction and opt-in weighted OIT.
+- [MuTracer preview](./documentation/MUTRACER.md) covers the unreleased WebGPU addon for path-traced
+  glTF previews, offline sequences, native integration and image export.
 - [3D Gaussian splatting](./documentation/GAUSSIAN_SPLATTING.md) covers the alpha.10 WebGPU addon
   and the local PLY, SPLAT and SPZ viewer.
 - [Particles](./documentation/PARTICLE_SYSTEM.md): Optional addon, CPU/GPU/stateless plans and

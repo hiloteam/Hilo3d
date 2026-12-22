@@ -18,6 +18,7 @@ const packagePaths = [
     'addon-live2d/package.json',
     'addon-audio/package.json',
     'addon-gaussian-splatting/package.json',
+    'addon-mutracer/package.json',
     'addon-assets/package.json'
 ];
 const expectedRepository = 'git+https://github.com/hiloteam/Hilo3d.git';
@@ -28,6 +29,7 @@ const expectedNames = new Map<string, string>([
     ['addon-live2d/package.json', '@hilo/addon-live2d'],
     ['addon-audio/package.json', '@hilo/addon-audio'],
     ['addon-gaussian-splatting/package.json', '@hilo/addon-gaussian-splatting'],
+    ['addon-mutracer/package.json', '@hilo/addon-mutracer'],
     ['addon-assets/package.json', '@hilo/addon-assets']
 ]);
 

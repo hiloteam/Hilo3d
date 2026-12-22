@@ -18,6 +18,8 @@ checkout. Start with [version boundaries](./VERSIONS.md) when using an installed
 - [Meshlet geometry](./MESHLET_GEOMETRY.md): versioned group LOD pages, bounded geometry streaming
   and Clustered GPU Scene integration.
 - [Audio](./AUDIO.md): optional spatial sound, bounded voices, mixing and streaming.
+- [MuTracer](./MUTRACER.md) for WebGPU glTF previews, offline rendering and native integration
+  (unreleased).
 - [3D Gaussian splatting](./GAUSSIAN_SPLATTING.md) for WebGPU, including the local capture viewer.
 - [Particles](./PARTICLE_SYSTEM.md), [physics](./PHYSICS_ARCHITECTURE.md), [Live2D](./LIVE2D.md).
 - [Example catalog](./EXAMPLE_CATALOG.md) and [game skill](../skills/hilo3d-game/SKILL.md).

@@ -1,0 +1,13 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "composite": true,
+    "noEmit": true,
+    "tsBuildInfoFile": "../.cache/test.tsbuildinfo",
+    "typeRoots": ["../types", "../../node_modules/@types"],
+    "types": ["node"],
+    "paths": { "hilo3d": ["../../src/Hilo3d.ts"] }
+  },
+  "include": ["*.test.ts", "../types/**/*.d.ts"],
+  "references": [{ "path": "../../tsconfig.lib.json" }, { "path": "../tsconfig.json" }]
+}

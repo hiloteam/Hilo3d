@@ -2,6 +2,11 @@
 
 ### Rendering
 
+- Add the optional WebGPU [MuTracer addon](./documentation/MUTRACER.md) for glTF, PBR textures,
+  skinning, morph targets and physical glass. The [interactive example](./examples/mutracer.html)
+  returns to Hilo during camera motion, then refines the new view. Support caustics, HDR
+  environments, denoising, surface channels and export. Expose native controls and independent
+  offline sessions through `@hilo/addon-mutracer/advanced`.
 - Add portable Forward planar water with an oblique reflection view, depth-aware refraction, foam,
   caustics and underwater shading. Forward features can record auxiliary views before culling and
   composite on opaque depth before transparent drawing.

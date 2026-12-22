@@ -15,6 +15,15 @@ Prefer Stage systems for audio and assets when the Stage owns their lifetime. St
 require explicit updates and destruction. Stop the ticker before destroying Stage and owned media;
 retain resources across persisted `pagehide` and resume on persisted `pageshow`.
 
+## MuTracer model previews
+
+The unreleased `@hilo/addon-mutracer` Stage System requires WebGPU, a separate overlay canvas and
+one perspective or orthographic camera. Wait for glTF textures, retain the source images and install
+`createMuTracerStageSystem`. Keep OrbitControls on the original canvas and tick the Stage. Read
+progress and export the still from `stage.systems.get(MUTRACER_STAGE_SERVICE)`. Pause animated poses
+for convergence. Use the optional `/advanced` entry for offline frame sequences or explicit native
+material and mesh overrides. Check the matching build and TypeScript setup before use.
+
 ## WebGPU Gaussian captures
 
 Check the addon version separately even when the matching core is available. Import
