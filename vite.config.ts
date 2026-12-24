@@ -12,6 +12,14 @@ const resolvedExampleManifestModuleId = `\0${exampleManifestModuleId}`;
 
 export const addonAliases = [
     {
+        find: '@hilo/addon-mutracer/advanced',
+        replacement: fileURLToPath(new URL('./addon-mutracer/src/advanced.ts', import.meta.url))
+    },
+    {
+        find: '@hilo/addon-mutracer',
+        replacement: fileURLToPath(new URL('./addon-mutracer/src/index.ts', import.meta.url))
+    },
+    {
         find: '@hilo/addon-audio',
         replacement: fileURLToPath(new URL('./addon-audio/src/index.ts', import.meta.url))
     },
@@ -156,6 +164,7 @@ export function createViteConfig(): UserConfig {
         resolve: { alias: [...addonAliases] },
         worker: { format: 'es', plugins: () => [assetRuntimePlugin()] },
         optimizeDeps: {
+            exclude: ['@meimu/mutracer'],
             include: [...runtimeDependencies]
         },
         define: {

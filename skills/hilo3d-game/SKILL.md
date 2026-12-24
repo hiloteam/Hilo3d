@@ -26,6 +26,7 @@ Preferred stack:
 - `@hilo/addon-physics` plus the dimension-specific Rapier peer when rigid-body physics is required
 - `@hilo/addon-audio` for game sound, `@hilo/addon-assets` for KTX2 and world streaming, and
   `@hilo/addon-live2d` for Cubism models when the installed release includes them
+- `@hilo/addon-mutracer` for WebGPU model previews only in builds shipping that optional addon
 - `@hilo/addon-gaussian-splatting` for WebGPU captures only when the matching build includes it
 - `backend: 'auto'` unless the task explicitly targets WebGPU or WebGL2
 

@@ -84,6 +84,7 @@ export default defineConfig({
         playerTemplatePlugin(false)
     ],
     resolve: { alias: [...addonAliases] },
+    optimizeDeps: { exclude: ['@meimu/mutracer'] },
     worker: { format: 'es', plugins: () => [assetRuntimePlugin()] },
     define: {
         HILO3D_VERSION: JSON.stringify(packageJson.version),

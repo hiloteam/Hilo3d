@@ -1260,6 +1260,15 @@ the eventual DOM event is still prevented so the browser permits restoration. Th
 observes the existing device-loss promise at the next microtask checkpoint; callers handling an
 interrupted frame can distinguish that recovery transition from ordinary draw errors.
 
+## Optional WebGPU path-traced previews
+
+The [MuTracer Stage System](./MUTRACER.md) snapshots public scene data after the Hilo frame. An
+independent canvas and WebGPU resource set belong to the external tracer. The Stage retains its
+normal graph, RHI, camera controls and presentation. No native handles or transient graph resources
+cross this boundary. WebGL2 installation fails before loading the tracer. Offline sessions reuse the
+same scene adapter and own their own accumulation and disposal. They can sample a fixed animation
+pose without installing a Stage System.
+
 ## Optional asset streaming
 
 `@hilo/addon-assets` owns HTTP/worker scheduling, versioned texture leases and mip residency. Core

@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { PNG } from 'pngjs';
 import { captureStableFrame } from './stable-capture';
@@ -128,6 +129,97 @@ declare global {
 const GPU_DIAGNOSTIC_ERROR =
     /(?:webgl|webgpu|gpu(?:adapter|bindgroup|buffer|command|device|pipeline|queue|sampler|texture)|gl_invalid|validation error|framebuffer[^\n]*(?:incomplete|unsupported)|invalid (?:bind|buffer|command|pipeline|render|sampler|texture)|shader[^\n]*(?:compil|link))/iu;
 const PRESENTATION_TIMEOUT = process.env['CI'] === 'true' ? 30_000 : 15_000;
+
+test('MuTracer presents glTF textures and restarts after orbit @webgpu', async ({ page }) => {
+    // Cold compilation of the path-tracing kernel is part of this test.
+    test.slow();
+    const backend = 'webgpu';
+    const errors: string[] = [];
+    page.on('pageerror', error => errors.push(error.message));
+    page.on('console', message => {
+        if (message.type() === 'error') errors.push(message.text());
+    });
+    await page.setViewportSize({ width: 720, height: 480 });
+    await installRenderHealthProbe(page);
+    await page.goto(`mutracer.html?backend=${backend}&test=1`);
+    const phase = page.locator('#phase');
+    const overlay = page.locator('#trace');
+    async function waitForImage(): Promise<void> {
+        await expect(phase).toHaveAttribute('data-state', 'finished', { timeout: 60000 });
+        await expect(overlay).toBeVisible();
+        await expect(page.locator('#save')).toBeEnabled();
+        await awaitTrackedGPUQueues(page);
+    }
+    async function pixels(): Promise<PNG> {
+        const download = page.waitForEvent('download');
+        await page.locator('#save').click();
+        const file = await download;
+        const image = PNG.sync.read(await readFile(await file.path()));
+        expect(image.width).toBeGreaterThan(0);
+        expect(image.height).toBeGreaterThan(0);
+        let visible = 0;
+        const colors = new Set<number>();
+        for (let i = 0; i < image.data.length; i += 4) {
+            if ((image.data[i + 3] ?? 0) < 200) continue;
+            visible++;
+            colors.add(image.data.readUInt32BE(i));
+        }
+        expect(visible).toBeGreaterThan(image.width * image.height * 0.03);
+        expect(colors.size).toBeGreaterThan(100);
+        return image;
+    }
+    await waitForImage();
+    const first = await pixels();
+    const initial = await captureStableFrame(page, backend, { frames: 1 });
+    await page.mouse.move(360, 240);
+    await page.mouse.down();
+    await page.mouse.move(454, 271, { steps: 3 });
+    await expect(phase).toHaveAttribute('data-state', 'realtime');
+    await expect(overlay).toBeHidden();
+    await expect(page.locator('#save')).toBeDisabled();
+    await page.mouse.up();
+    await waitForImage();
+    expect((await pixels()).data.equals(first.data)).toBe(false);
+    expect((await captureStableFrame(page, backend)).equals(initial)).toBe(false);
+    await page.locator('#raster').click();
+    await expect(overlay).toBeHidden();
+    await page.locator('#next').click();
+    await expect(page.locator('#name')).toHaveText('Boom Box', { timeout: 15000 });
+    await page.locator('#auto').click();
+    await waitForImage();
+    expect((await pixels()).data.equals(first.data)).toBe(false);
+    await page.locator('#next').click();
+    await expect(page.locator('#name')).toHaveText('Glass Dragon', { timeout: 15000 });
+    await expect(page.locator('#filter')).toContainText('Caustics');
+    await waitForImage();
+    const glass = await pixels();
+    expect(glass.data.equals(first.data)).toBe(false);
+    await page.getByRole('button', { name: 'Trace settings' }).click();
+    await expect(page.locator('#caustics')).toBeChecked();
+    await page.locator('#channel').selectOption('centerDepth');
+    await page.keyboard.press('Escape');
+    expect((await pixels()).data.equals(glass.data)).toBe(false);
+    await page.locator('#settings').click();
+    await page.locator('#channel').selectOption('final');
+    await page.locator('#caustics').uncheck();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#filter')).not.toContainText('Caustics');
+    await waitForImage();
+    await page.locator('#next').click();
+    await expect(page.locator('#name')).toHaveText('Damaged Helmet');
+    await waitForImage();
+    await page.evaluate(() =>
+        window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }))
+    );
+    await page.evaluate(() =>
+        window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
+    );
+    await page.locator('#reset').click();
+    await captureStableFrame(page, backend, { frames: 2 });
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide')));
+    await waitForStableAnimationFrames(page);
+    expect(errors).toEqual([]);
+});
 
 for (const backend of ['webgl2', 'webgpu'] as const) {
     test(`audio piano plays notes, sustains blue key plumes and preserves its lifecycle @${backend}`, async ({
@@ -607,6 +699,10 @@ for (const backend of ['webgl2', 'webgpu'] as const) {
         page
     }) => {
         const errors: string[] = [];
+        const navigations: string[] = [];
+        page.on('framenavigated', frame => {
+            if (frame === page.mainFrame()) navigations.push(frame.url());
+        });
         page.on('pageerror', error => errors.push(error.message));
         await installRenderHealthProbe(page);
         await page.goto(`asset_streaming.html?backend=${backend}&test=1`);
@@ -620,6 +716,9 @@ for (const backend of ['webgl2', 'webgpu'] as const) {
         await page.getByRole('button', { name: 'Use full detail' }).click();
         await expect(status).toContainText('UASTC study: resident / mip 0');
         await awaitTrackedGPUQueues(page);
+        expect(navigations, 'Preparing the Basis worker must preserve the document').toEqual([
+            page.url()
+        ]);
         const health = await readRenderHealth(page);
         expect(completedRenderCommands(health, backend)).toBeGreaterThan(0);
         expect(instrumentationErrors(health, backend)).toEqual([]);

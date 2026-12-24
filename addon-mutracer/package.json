@@ -1,0 +1,53 @@
+{
+  "name": "@hilo/addon-mutracer",
+  "version": "2.0.0-alpha.10",
+  "description": "Progressive WebGPU path tracing for Hilo3D glTF scenes and PBR materials using MuTracer.",
+  "type": "module",
+  "sideEffects": false,
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./advanced": {
+      "types": "./dist/advanced.d.ts",
+      "import": "./dist/advanced.js",
+      "default": "./dist/advanced.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist/",
+    "types/",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "rimraf dist .cache && tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "clean": "rimraf dist .cache"
+  },
+  "peerDependencies": {
+    "hilo3d": "2.0.0-alpha.10"
+  },
+  "devDependencies": {
+    "hilo3d": "file:.."
+  },
+  "engines": {
+    "node": ">=20.19.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hiloteam/Hilo3d.git",
+    "directory": "addon-mutracer"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@meimu/mutracer": "0.4.0"
+  }
+}

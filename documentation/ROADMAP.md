@@ -123,6 +123,12 @@ export test should continue to exercise root and subdirectory hosting, older pro
 on both backends. [Studio evidence](./EDITOR.md#release-candidate-evidence--2026-10-05) ·
 [Player evidence](./PLAYER.md#validation-status).
 
+### Path-traced previews
+
+The [MuTracer addon](./MUTRACER.md) supports posed meshes and explicit native overrides in the
+WebGPU checkout. Remaining work includes automatic conversion for compressed texture sources and
+rotated UV transforms, plus longer GPU memory measurements across scene replacement.
+
 ### Audio extensions
 
 Carry the existing mixer, voice budgets and streaming runtime into authored Player components as the

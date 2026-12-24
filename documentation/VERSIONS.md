@@ -12,6 +12,9 @@ declarations and [changelog](../CHANGELOG.md) before choosing an API.
 
 On 2026-12-12, npm listed all seven alpha.10 packages on `next`. Core `latest` remained 1.19.1.
 
+**Unreleased** [MuTracer preview](./MUTRACER.md) is a new WebGPU-only workspace. Its exact peer
+tracks the checkout version. The earlier alpha.10 release did not include this addon.
+
 ## Install a matching release
 
 Use `npm view hilo3d dist-tags --json` to check the current channels. For the 2.0 alpha, run

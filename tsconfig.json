@@ -45,6 +45,12 @@
     },
     {
       "path": "./editor/server/tsconfig.json"
+    },
+    {
+      "path": "./addon-mutracer/tsconfig.json"
+    },
+    {
+      "path": "./addon-mutracer/test/tsconfig.json"
     }
   ]
 }

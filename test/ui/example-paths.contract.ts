@@ -41,11 +41,11 @@ const examplesDirectory = fileURLToPath(new URL('../../examples/', import.meta.u
 const repositoryRoot = fileURLToPath(new URL('../../', import.meta.url));
 // Reviewed totals live in this contract. Browser tests derive their expectations from the catalog.
 const REVIEWED_CATALOG = {
-    scenes: 85,
+    scenes: 86,
     galleries: 2,
     featured: 25,
     webgl2Only: 1,
-    webgpuOnly: 17
+    webgpuOnly: 18
 } as const;
 const genericReleaseTestSource = readFileSync(
     fileURLToPath(new URL('./examples.spec.ts', import.meta.url)),
@@ -143,6 +143,7 @@ describe('example release matrix contract', () => {
                         path === 'screen_space_reflections_palace.html' ||
                         path === 'temporal_aa_observatory.html' ||
                         path === 'gaussian_splatting.html' ||
+                        path === 'mutracer.html' ||
                         path === 'compute_gpu_driven.html' ||
                         path === 'compute_eclipse_shrine.html' ||
                         path === 'compute_particles.html' ||
@@ -472,6 +473,7 @@ describe('example release matrix contract', () => {
             'screen_space_reflections_palace.html',
             'temporal_aa_observatory.html',
             'gaussian_splatting.html',
+            'mutracer.html',
             'compute_gpu_driven.html',
             'compute_eclipse_shrine.html',
             'compute_particles.html',
@@ -567,6 +569,7 @@ describe('example release matrix contract', () => {
             'animation.html': { test: '1' },
             'areaLight.html': { test: '1' },
             'audio_piano.html': { test: '1', quality: 'production' },
+            'mutracer.html': { test: '1' },
             'geometry_primitives.html': { test: '1' },
             'particle_collision_theatre.html': { test: '1' },
             'quickStart.html': { test: '1' },
@@ -597,6 +600,7 @@ describe('example release matrix contract', () => {
             'animation.html',
             'areaLight.html',
             'audio_piano.html',
+            'mutracer.html',
             'geometry_primitives.html',
             'particle_collision_theatre.html',
             'pointLight.html',

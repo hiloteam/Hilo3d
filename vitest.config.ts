@@ -41,7 +41,11 @@ export default mergeConfig(
             unstubEnvs: true,
             unstubGlobals: true,
             setupFiles: ['./test/setup.ts'],
-            include: ['test/spec/**/*.test.ts', 'examples/**/*.test.ts'],
+            include: [
+                'test/spec/**/*.test.ts',
+                'examples/**/*.test.ts',
+                'addon-mutracer/test/*.test.ts'
+            ],
             // Native WebGPU owns an actual device and must not share the heavily instrumented
             // coverage process. The dedicated RHI suite runs it immediately afterward.
             exclude: coverageRun ? ['test/spec/**/*.native.test.ts'] : [],

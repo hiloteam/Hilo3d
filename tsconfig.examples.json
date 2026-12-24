@@ -15,7 +15,8 @@
       "@hilo/addon-live2d": ["./addon-live2d/src/index.ts"],
       "@hilo/addon-assets": ["./addon-assets/src/index.ts"],
       "@hilo/addon-gaussian-splatting": ["./addon-gaussian-splatting/src/index.ts"],
-      "@hilo/addon-audio": ["./addon-audio/src/index.ts"]
+      "@hilo/addon-audio": ["./addon-audio/src/index.ts"],
+      "@hilo/addon-mutracer": ["./addon-mutracer/src/index.ts"]
     }
   },
   "include": ["examples/**/*.ts", "benchmarks/ddgi/fixture-contract.ts"],
@@ -40,6 +41,9 @@
     },
     {
       "path": "./addon-gaussian-splatting/tsconfig.json"
+    },
+    {
+      "path": "./addon-mutracer/tsconfig.json"
     }
   ]
 }
