@@ -190,16 +190,23 @@ for (const base of ['/', '/Hilo3d/']) {
                 await document.fonts.ready;
             });
             expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(701);
+            const still = page.locator('.simulation .still');
+            const mobileSource = await page
+                .locator('.simulation picture source')
+                .evaluate(
+                    (source: HTMLSourceElement) => new URL(source.srcset, source.baseURI).href
+                );
             await page.setViewportSize({ width: 320, height: 720 });
             await expect(page.locator('html')).toHaveAttribute('lang', 'en');
             await expect(
                 page.getByRole('link', { name: 'Get started', exact: true })
             ).toBeVisible();
-            await expect(page.locator('.still')).toHaveJSProperty('complete', true);
+            // The desktop image can still report complete while <picture> switches sources.
+            await expect(still).toHaveJSProperty('currentSrc', mobileSource);
+            await still.evaluate((image: HTMLImageElement) => image.decode());
+            await expect(still).toHaveJSProperty('complete', true);
             expect(
-                await page
-                    .locator('.still')
-                    .evaluate((image: HTMLImageElement) => image.naturalWidth)
+                await still.evaluate((image: HTMLImageElement) => image.naturalWidth)
             ).toBeGreaterThan(0);
             await page.evaluate(async () => {
                 await document.fonts.ready;
