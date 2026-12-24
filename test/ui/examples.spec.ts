@@ -699,6 +699,10 @@ for (const backend of ['webgl2', 'webgpu'] as const) {
         page
     }) => {
         const errors: string[] = [];
+        const navigations: string[] = [];
+        page.on('framenavigated', frame => {
+            if (frame === page.mainFrame()) navigations.push(frame.url());
+        });
         page.on('pageerror', error => errors.push(error.message));
         await installRenderHealthProbe(page);
         await page.goto(`asset_streaming.html?backend=${backend}&test=1`);
@@ -712,6 +716,9 @@ for (const backend of ['webgl2', 'webgpu'] as const) {
         await page.getByRole('button', { name: 'Use full detail' }).click();
         await expect(status).toContainText('UASTC study: resident / mip 0');
         await awaitTrackedGPUQueues(page);
+        expect(navigations, 'Preparing the Basis worker must preserve the document').toEqual([
+            page.url()
+        ]);
         const health = await readRenderHealth(page);
         expect(completedRenderCommands(health, backend)).toBeGreaterThan(0);
         expect(instrumentationErrors(health, backend)).toEqual([]);

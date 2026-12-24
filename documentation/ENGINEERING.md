@@ -768,6 +768,8 @@ Skill 由普通 CI preflight 以及 `validate` 与 `validate:ci` 中的 `test:sk
 binary copied from a development-only dependency. The upstream JS wrapper is not bundled. Worker and
 WASM files are colocated so consumer Vite builds emit local assets automatically. The root package
 consumer check includes this addon and renders/recoveries on both backends from installed tarballs.
+During development, the worker plugin prepares `addon-assets/dist/runtime/basis.wasm` on first use.
+Vite ignores this generated file so its creation cannot reload the page during texture streaming.
 See [asset streaming](./ASSET_STREAMING.md) for budgets and remaining A0 work.
 
 ## SRP performance diagnostics
